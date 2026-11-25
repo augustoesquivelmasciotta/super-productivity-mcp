@@ -6,7 +6,8 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
   server.registerTool(
     "list_tags",
     {
-      description: "Lists all tags in Super Productivity. Returns count and array of tag objects.",
+      description:
+        "Lists all tags in Super Productivity. Returns count and array of tag objects. Each tag shows isHighlight (true when its tasks are colored and kept by the fork's Priorities only filter, false otherwise).",
       inputSchema: {},
     },
     async () => {
@@ -19,7 +20,8 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
               text: JSON.stringify(
                 {
                   count: tags.length,
-                  tags: tags,
+                  // isHighlight is absent on a tag that never had the switch; show it as false.
+                  tags: tags.map((tag) => ({ ...tag, isHighlight: !!tag.isHighlight })),
                 },
                 null,
                 2
@@ -49,6 +51,10 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
         title: z.string().describe("Tag title/name"),
         color: z.string().optional().describe("Tag color as hex code (e.g., '#ff5722')"),
         icon: z.string().optional().describe("Tag icon identifier"),
+        isHighlight: z
+          .boolean()
+          .optional()
+          .describe("Fork: true to color this tag's tasks and keep them in the Priorities only filter"),
       },
     },
     async (params) => {
@@ -83,12 +89,17 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
   server.registerTool(
     "update_tag",
     {
-      description: "Updates an existing tag's title, color, or icon.",
+      description:
+        "Updates an existing tag's title, color, icon, or highlight switch (isHighlight). To set the switch and confirm it took, use sp.py set_tag_highlight, which reads it back.",
       inputSchema: {
         tagId: z.string().describe("Tag ID to update"),
         title: z.string().optional().describe("New tag title"),
         color: z.string().optional().describe("New tag color as hex code"),
         icon: z.string().optional().describe("New tag icon identifier"),
+        isHighlight: z
+          .boolean()
+          .optional()
+          .describe("Fork: true to color this tag's tasks and keep them in the Priorities only filter, false to turn it off"),
       },
     },
     async ({ tagId, ...updates }) => {
