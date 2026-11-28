@@ -29,8 +29,14 @@ import { setupMiscTools } from "./tools/misc.js";
 // import { UnscheduleMirror } from "./listeners/unschedule-mirror.js";
 import { setupDiagnosticsTools } from "./tools/diagnostics.js";
 import { setupRepeatCfgTools } from "./tools/repeat-cfgs.js";
+import { setupReviewTools } from "./tools/reviews.js";
 import { setupSectionTools } from "./tools/sections.js";
-import type { MoveToSectionOptions, SpSection } from "./client/sp-client.js";
+import type {
+  MoveToSectionOptions,
+  SpReviewKindReading,
+  SpReviewOutcomeInput,
+  SpSection,
+} from "./client/sp-client.js";
 
 function tsLog(...parts: unknown[]): void {
   console.log(`[${new Date().toISOString()}]`, ...parts);
@@ -298,6 +304,22 @@ class SocketSuperProductivityClient {
       return this.emitWithAck("sections:reorder", { contextId, sectionIds });
     }
 
+    async recordReviewOutcome(input: SpReviewOutcomeInput): Promise<SpReviewKindReading> {
+      return this.emitWithAck("reviews:recordOutcome", input);
+    }
+
+    async getReviewKind(kind: string): Promise<SpReviewKindReading> {
+      return this.emitWithAck("reviews:getKind", { kind });
+    }
+
+    async listReviewKinds(): Promise<SpReviewKindReading[]> {
+      return this.emitWithAck("reviews:list", {});
+    }
+
+    async untrustReviewKind(kind: string): Promise<SpReviewKindReading> {
+      return this.emitWithAck("reviews:untrust", { kind });
+    }
+
     // sectionId stays in the payload when null (null takes the task out of its section).
     async moveTaskToSection(
       taskId: string,
@@ -496,6 +518,7 @@ program
         setupDiagnosticsTools(server, spClient);
         setupRepeatCfgTools(server, spClient);
         setupSectionTools(server, spClient);
+        setupReviewTools(server, spClient);
 
         await server.connect(transport);
       } else {

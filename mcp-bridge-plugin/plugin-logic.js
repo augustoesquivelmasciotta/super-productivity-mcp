@@ -43,7 +43,7 @@
       );
       // Heartbeat: emit version stamp on connect. Server logs this so we can
       // always tell which plugin code is actually running. Cheap; do not remove.
-      socket.emit("event:debug:startup", { version: "1.0.11", socketId: socket.id });
+      socket.emit("event:debug:startup", { version: "1.0.12", socketId: socket.id });
     });
 
     socket.on("disconnect", function (reason, details) {
@@ -506,6 +506,43 @@
     socket.on("sections:reorder", function (data, callback) {
       var d = data || {};
       sectionsCall("reorderSections", [d.contextId, d.sectionIds], callback, sectionsDone);
+    });
+
+    // Review kinds (1.0.12): which kinds of review item have earned trust. The SP fork's plugin API
+    // (recordReviewOutcome, getReviewKind, listReviewKinds, untrustReviewKind) does the work in the
+    // desktop app's agent tracker and rejects with a plain message when it refuses an input; that
+    // message goes back to the server unchanged. The answers are the API's, as they are.
+    function reviewsCall(method, args, callback) {
+      if (typeof api[method] !== "function") {
+        callback({
+          error: method + " is not available in this Super Productivity build " +
+            "(the SP fork adds it with its earned-autonomy feature)",
+        });
+        return;
+      }
+      Promise.resolve()
+        .then(function () { return api[method].apply(api, args); })
+        .then(function (result) { callback(result); })
+        .catch(function (err) { callback({ error: (err && err.message) || String(err) }); });
+    }
+
+    socket.on("reviews:recordOutcome", function (data, callback) {
+      var d = data || {};
+      reviewsCall("recordReviewOutcome", [{ kind: d.kind, outcome: d.outcome, itemId: d.itemId, at: d.at }], callback);
+    });
+
+    socket.on("reviews:getKind", function (data, callback) {
+      var d = data || {};
+      reviewsCall("getReviewKind", [d.kind], callback);
+    });
+
+    socket.on("reviews:list", function (data, callback) {
+      reviewsCall("listReviewKinds", [], callback);
+    });
+
+    socket.on("reviews:untrust", function (data, callback) {
+      var d = data || {};
+      reviewsCall("untrustReviewKind", [d.kind], callback);
     });
 
     // --- Event Hooks (Plugin -> Server) ---

@@ -17,6 +17,28 @@ export interface SpSection {
   taskIds: string[];
 }
 
+/** How a review kind stands, as the SP fork's plugin API returns it (earned-autonomy). */
+export interface SpReviewKindReading {
+  kind: string;
+  trusted: boolean;
+  clean: number;
+  total: number;
+  windowDays: number;
+  reason: string;
+  rate: number | null;
+  countingFrom?: string;
+  itemId?: string;
+  replaced?: boolean;
+  changed?: boolean;
+}
+
+export interface SpReviewOutcomeInput {
+  kind: string;
+  outcome: "accepted" | "edited" | "rejected";
+  itemId: string;
+  at: string;
+}
+
 /** moveTaskToSection's options: afterTaskId omitted = end of the section, null = its top. */
 export interface MoveToSectionOptions {
   afterTaskId?: string | null;
@@ -250,6 +272,26 @@ export class SuperProductivityClient {
     options?: MoveToSectionOptions,
   ): Promise<void> {
     await this.client.post(`/api/tasks/${taskId}/section`, { sectionId, options });
+  }
+
+  async recordReviewOutcome(input: SpReviewOutcomeInput): Promise<SpReviewKindReading> {
+    const response = await this.client.post("/api/reviews/outcome", input);
+    return response.data.data;
+  }
+
+  async getReviewKind(kind: string): Promise<SpReviewKindReading> {
+    const response = await this.client.get("/api/reviews/kind", { params: { kind } });
+    return response.data.data;
+  }
+
+  async listReviewKinds(): Promise<SpReviewKindReading[]> {
+    const response = await this.client.get("/api/reviews/kinds");
+    return response.data.data;
+  }
+
+  async untrustReviewKind(kind: string): Promise<SpReviewKindReading> {
+    const response = await this.client.post("/api/reviews/untrust", { kind });
+    return response.data.data;
   }
 
   getConnectionStatus(): Record<string, unknown> {
