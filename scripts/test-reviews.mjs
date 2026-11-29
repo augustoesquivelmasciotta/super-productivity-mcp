@@ -233,7 +233,9 @@ const plugin = loadPlugin(api);
 plugin.handlers.connect();
 assert.equal(plugin.emitted.find((e) => e.event === 'event:debug:startup').payload.version, manifest.version);
 assert.equal(pluginPackage.version, manifest.version);
-assert.equal(manifest.version, '1.0.12');
+// 1.0.12 brought the review tools; later plugin versions keep them
+assert.match(manifest.version, /^1\.0\.\d+$/);
+assert.ok(Number(manifest.version.split('.')[2]) >= 12, `plugin ${manifest.version} is older than the review tools`);
 reset();
 pluginVersion = manifest.version;
 res = await run('list_review_kinds', {});

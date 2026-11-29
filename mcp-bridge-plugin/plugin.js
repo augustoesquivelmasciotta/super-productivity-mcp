@@ -50,7 +50,7 @@
       );
       // Heartbeat: emit version stamp on connect. Server logs this so we can
       // always tell which plugin code is actually running. Cheap; do not remove.
-      socket.emit("event:debug:startup", { version: "1.0.12", socketId: socket.id });
+      socket.emit("event:debug:startup", { version: "1.0.13", socketId: socket.id });
     });
 
     socket.on("disconnect", function (reason, details) {
@@ -550,6 +550,33 @@
     socket.on("reviews:untrust", function (data, callback) {
       var d = data || {};
       reviewsCall("untrustReviewKind", [d.kind], callback);
+    });
+
+    // Calendars (1.0.13): the setting of the SP fork's "auto import upcoming one-off events". The SP
+    // fork's plugin API (listCalendars, setCalendarAutoImportUpcoming) reads and changes it; the iCal
+    // URL never comes back (it may hold a secret token), only its host. A refusal (an id that is not a
+    // calendar provider) rejects with a plain message, which goes back to the server unchanged.
+    function calendarsCall(method, args, callback) {
+      if (typeof api[method] !== "function") {
+        callback({
+          error: method + " is not available in this Super Productivity build " +
+            "(the SP fork adds it with its calendar-autoimport feature)",
+        });
+        return;
+      }
+      Promise.resolve()
+        .then(function () { return api[method].apply(api, args); })
+        .then(function (result) { callback(result); })
+        .catch(function (err) { callback({ error: (err && err.message) || String(err) }); });
+    }
+
+    socket.on("calendars:list", function (data, callback) {
+      calendarsCall("listCalendars", [], callback);
+    });
+
+    socket.on("calendars:setAutoImportUpcoming", function (data, callback) {
+      var d = data || {};
+      calendarsCall("setCalendarAutoImportUpcoming", [d.calendarId, d.enabled], callback);
     });
 
     // --- Event Hooks (Plugin -> Server) ---

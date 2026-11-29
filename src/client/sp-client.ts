@@ -39,6 +39,21 @@ export interface SpReviewOutcomeInput {
   at: string;
 }
 
+/** A calendar (iCal) provider as the SP fork's plugin API lists it (calendar-autoimport). */
+export interface SpCalendarInfo {
+  id: string;
+  host: string;
+  isEnabled: boolean;
+  defaultProjectId: string | null;
+  isReferenceCalendar: boolean;
+  isAutoImportForCurrentDay: boolean;
+  isAutoImportUpcoming: boolean;
+}
+
+export interface SpCalendarSettingResult extends SpCalendarInfo {
+  changed: boolean;
+}
+
 /** moveTaskToSection's options: afterTaskId omitted = end of the section, null = its top. */
 export interface MoveToSectionOptions {
   afterTaskId?: string | null;
@@ -291,6 +306,16 @@ export class SuperProductivityClient {
 
   async untrustReviewKind(kind: string): Promise<SpReviewKindReading> {
     const response = await this.client.post("/api/reviews/untrust", { kind });
+    return response.data.data;
+  }
+
+  async listCalendars(): Promise<SpCalendarInfo[]> {
+    const response = await this.client.get("/api/calendars");
+    return response.data.data;
+  }
+
+  async setCalendarAutoImportUpcoming(calendarId: string, enabled: boolean): Promise<SpCalendarSettingResult> {
+    const response = await this.client.post(`/api/calendars/${calendarId}/auto-import-upcoming`, { enabled });
     return response.data.data;
   }
 

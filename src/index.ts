@@ -30,9 +30,12 @@ import { setupMiscTools } from "./tools/misc.js";
 import { setupDiagnosticsTools } from "./tools/diagnostics.js";
 import { setupRepeatCfgTools } from "./tools/repeat-cfgs.js";
 import { setupReviewTools } from "./tools/reviews.js";
+import { setupCalendarTools } from "./tools/calendars.js";
 import { setupSectionTools } from "./tools/sections.js";
 import type {
   MoveToSectionOptions,
+  SpCalendarInfo,
+  SpCalendarSettingResult,
   SpReviewKindReading,
   SpReviewOutcomeInput,
   SpSection,
@@ -320,6 +323,14 @@ class SocketSuperProductivityClient {
       return this.emitWithAck("reviews:untrust", { kind });
     }
 
+    async listCalendars(): Promise<SpCalendarInfo[]> {
+      return this.emitWithAck("calendars:list", {});
+    }
+
+    async setCalendarAutoImportUpcoming(calendarId: string, enabled: boolean): Promise<SpCalendarSettingResult> {
+      return this.emitWithAck("calendars:setAutoImportUpcoming", { calendarId, enabled });
+    }
+
     // sectionId stays in the payload when null (null takes the task out of its section).
     async moveTaskToSection(
       taskId: string,
@@ -519,6 +530,7 @@ program
         setupRepeatCfgTools(server, spClient);
         setupSectionTools(server, spClient);
         setupReviewTools(server, spClient);
+        setupCalendarTools(server, spClient);
 
         await server.connect(transport);
       } else {
