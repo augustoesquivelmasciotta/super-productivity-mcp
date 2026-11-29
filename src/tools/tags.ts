@@ -90,7 +90,7 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
     "update_tag",
     {
       description:
-        "Updates an existing tag's title, color, icon, or highlight switch (isHighlight). To set the switch and confirm it took, use sp.py set_tag_highlight, which reads it back.",
+        "Updates an existing tag's title, color, icon, highlight switch (isHighlight) or task order (taskIds). To set the switch and confirm it took, use sp.py set_tag_highlight, which reads it back; to reorder Today, sp.py set_today_order.",
       inputSchema: {
         tagId: z.string().describe("Tag ID to update"),
         title: z.string().optional().describe("New tag title"),
@@ -100,6 +100,12 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
           .boolean()
           .optional()
           .describe("Fork: true to color this tag's tasks and keep them in the Priorities only filter, false to turn it off"),
+        taskIds: z
+          .array(z.string())
+          .optional()
+          .describe(
+            "The tag's task list, in the order the app shows it (for TODAY: the order of Today's tasks in no section). Pass the whole list: it replaces the stored one. To reorder Today without changing which tasks are in it, use sp.py set_today_order, which checks the set and reads the order back.",
+          ),
       },
     },
     async ({ tagId, ...updates }) => {
