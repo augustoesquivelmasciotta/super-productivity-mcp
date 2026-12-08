@@ -43,7 +43,7 @@
       );
       // Heartbeat: emit version stamp on connect. Server logs this so we can
       // always tell which plugin code is actually running. Cheap; do not remove.
-      socket.emit("event:debug:startup", { version: "1.0.13", socketId: socket.id });
+      socket.emit("event:debug:startup", { version: "1.0.14", socketId: socket.id });
     });
 
     socket.on("disconnect", function (reason, details) {
@@ -570,6 +570,32 @@
     socket.on("calendars:setAutoImportUpcoming", function (data, callback) {
       var d = data || {};
       calendarsCall("setCalendarAutoImportUpcoming", [d.calendarId, d.enabled], callback);
+    });
+
+    // App settings (1.0.14): the SP fork's "Tasks added from Today get no date" switch. The fork's
+    // plugin API (getNoDefaultDateInToday, setNoDefaultDateInToday) reads and writes it; a value that
+    // is not a boolean is refused by the app with a plain message, which goes back unchanged.
+    function settingsCall(method, args, callback) {
+      if (typeof api[method] !== "function") {
+        callback({
+          error: method + " is not available in this Super Productivity build " +
+            "(the SP fork adds it with its add-task-no-default-today feature)",
+        });
+        return;
+      }
+      Promise.resolve()
+        .then(function () { return api[method].apply(api, args); })
+        .then(function (result) { callback(result); })
+        .catch(function (err) { callback({ error: (err && err.message) || String(err) }); });
+    }
+
+    socket.on("settings:getNoDefaultDateInToday", function (data, callback) {
+      settingsCall("getNoDefaultDateInToday", [], callback);
+    });
+
+    socket.on("settings:setNoDefaultDateInToday", function (data, callback) {
+      var d = data || {};
+      settingsCall("setNoDefaultDateInToday", [d.enabled], callback);
     });
 
     // --- Event Hooks (Plugin -> Server) ---

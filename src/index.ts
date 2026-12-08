@@ -31,11 +31,14 @@ import { setupDiagnosticsTools } from "./tools/diagnostics.js";
 import { setupRepeatCfgTools } from "./tools/repeat-cfgs.js";
 import { setupReviewTools } from "./tools/reviews.js";
 import { setupCalendarTools } from "./tools/calendars.js";
+import { setupSettingTools } from "./tools/settings.js";
 import { setupSectionTools } from "./tools/sections.js";
 import type {
   MoveToSectionOptions,
   SpCalendarInfo,
   SpCalendarSettingResult,
+  SpSwitchReading,
+  SpSwitchSettingResult,
   SpReviewKindReading,
   SpReviewOutcomeInput,
   SpSection,
@@ -331,6 +334,14 @@ class SocketSuperProductivityClient {
       return this.emitWithAck("calendars:setAutoImportUpcoming", { calendarId, enabled });
     }
 
+    async getNoDefaultDateInToday(): Promise<SpSwitchReading> {
+      return this.emitWithAck("settings:getNoDefaultDateInToday", {});
+    }
+
+    async setNoDefaultDateInToday(enabled: boolean): Promise<SpSwitchSettingResult> {
+      return this.emitWithAck("settings:setNoDefaultDateInToday", { enabled });
+    }
+
     // sectionId stays in the payload when null (null takes the task out of its section).
     async moveTaskToSection(
       taskId: string,
@@ -531,6 +542,7 @@ program
         setupSectionTools(server, spClient);
         setupReviewTools(server, spClient);
         setupCalendarTools(server, spClient);
+        setupSettingTools(server, spClient);
 
         await server.connect(transport);
       } else {

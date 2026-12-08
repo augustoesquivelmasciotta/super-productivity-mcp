@@ -54,6 +54,15 @@ export interface SpCalendarSettingResult extends SpCalendarInfo {
   changed: boolean;
 }
 
+/** The SP fork's "Tasks added from Today get no date" switch (add-task-no-default-today). */
+export interface SpSwitchReading {
+  enabled: boolean;
+}
+
+export interface SpSwitchSettingResult extends SpSwitchReading {
+  changed: boolean;
+}
+
 /** moveTaskToSection's options: afterTaskId omitted = end of the section, null = its top. */
 export interface MoveToSectionOptions {
   afterTaskId?: string | null;
@@ -316,6 +325,16 @@ export class SuperProductivityClient {
 
   async setCalendarAutoImportUpcoming(calendarId: string, enabled: boolean): Promise<SpCalendarSettingResult> {
     const response = await this.client.post(`/api/calendars/${calendarId}/auto-import-upcoming`, { enabled });
+    return response.data.data;
+  }
+
+  async getNoDefaultDateInToday(): Promise<SpSwitchReading> {
+    const response = await this.client.get("/api/settings/no-default-date-in-today");
+    return response.data.data;
+  }
+
+  async setNoDefaultDateInToday(enabled: boolean): Promise<SpSwitchSettingResult> {
+    const response = await this.client.post("/api/settings/no-default-date-in-today", { enabled });
     return response.data.data;
   }
 
