@@ -510,6 +510,9 @@ export function setupTaskTools(server: McpServer, client: SuperProductivityClien
         issueId: nullableStr.describe('Linked issue ID; null clears'),
         issueProviderId: nullableStr.describe('Issue provider ID; null clears'),
         issuePoints: nullableNum.describe('Story points for linked issue; null clears'),
+        agentModel: nullableStr.describe("The SP fork's agent model for this task (e.g. 'opus', 'sonnet', 'fable'); null clears it, so the project default applies"),
+        agentRunMode: nullableStr.describe("The SP fork's agent run mode for this task ('together', 'review' or 'automatic'); null clears it"),
+        agentRecipe: nullableStr.describe("The SP fork's agent run recipe id for this task (e.g. 'fork-fix'; '-none-' for no recipe); null clears it"),
         waiting: z
           .union([z.object({}).passthrough(), z.null()])
           .optional()
