@@ -10,9 +10,8 @@ import { assertPluginHasSections } from './sections.js';
 
 const MIN_PLUGIN_VERSION = '1.0.14';
 const WHAT = 'the Today date tools';
-// The "Priorities only" filter handlers arrived in MCP Bridge 1.0.16.
+// The "Highlighted only" filter handlers (first named "Priorities only") arrived in MCP Bridge 1.0.16.
 const MIN_PRIORITIES_PLUGIN_VERSION = '1.0.16';
-const PRIORITIES_WHAT = 'the Priorities only tools';
 
 const ok = (payload: Record<string, unknown>) => ({
   content: [{ type: 'text' as const, text: JSON.stringify({ success: true, ...payload }, null, 2) }],
@@ -67,41 +66,54 @@ export function setupSettingTools(server: McpServer, client: SuperProductivityCl
     },
   );
 
-  server.registerTool(
-    'get_priorities_only',
-    {
-      description:
-        "Reads the SP fork's \"Priorities only\" filter, the star button in the work view's header: { enabled, isActive }. enabled is the switch the star shows (a choice of this device, not synced); isActive says whether it hides rows right now, which also needs at least one tag with \"Highlight tasks with this tag\" on (see list_tags, isHighlight). Changes nothing. Needs the SP fork app.",
-      inputSchema: {},
-    },
-    async () => {
-      try {
-        assertPluginHasSections(client, MIN_PRIORITIES_PLUGIN_VERSION, PRIORITIES_WHAT);
-        const result = await client.getPrioritiesOnly();
-        return ok({ ...result });
-      } catch (error: unknown) {
-        return fail(error);
-      }
-    },
-  );
+  // The star in the work view's header reads "Highlighted only" (it filters the lists down to the
+  // tasks with a highlighted tag or a priority). It was called "Priorities only" until plugin API
+  // names changed in the app; the old tool names stay as aliases for scripts that already call them.
+  const stateText =
+    "{ enabled, isActive }. enabled is the switch the star shows (a choice of this device, not synced); isActive says whether it hides rows right now, which also needs at least one tag with \"Highlight tasks with this tag\" on (see list_tags, isHighlight)";
+  const setText =
+    "as a click on the star in the work view's header does. Returns { enabled, isActive, changed }, changed false when it already had that value. It only changes what the work view's lists show on this device (the other tasks are hidden, never moved or changed)";
 
-  server.registerTool(
-    'set_priorities_only',
-    {
-      description:
-        "Turns the SP fork's \"Priorities only\" filter on or off, as a click on the star in the work view's header does. Returns { enabled, isActive, changed }, changed false when it already had that value. It only changes what the work view's lists show on this device (the other tasks are hidden, never moved or changed). Needs the SP fork app.",
-      inputSchema: {
-        enabled: z.boolean().describe('true to turn the filter on, false to turn it off'),
+  for (const [getName, setName, label, aliasOf] of [
+    ['get_highlighted_only', 'set_highlighted_only', 'Highlighted only', null],
+    ['get_priorities_only', 'set_priorities_only', 'Priorities only', 'highlighted_only'],
+  ] as const) {
+    const what = `the ${label} tools`;
+    const alias = (name: string): string => (aliasOf ? ` Alias of ${name.replace('priorities_only', aliasOf)}, the old name.` : '');
+    server.registerTool(
+      getName,
+      {
+        description: `Reads the SP fork's "Highlighted only" filter, the star button in the work view's header: ${stateText}. Changes nothing. Needs the SP fork app.${alias(getName)}`,
+        inputSchema: {},
       },
-    },
-    async ({ enabled }) => {
-      try {
-        assertPluginHasSections(client, MIN_PRIORITIES_PLUGIN_VERSION, PRIORITIES_WHAT);
-        const result = await client.setPrioritiesOnly(enabled);
-        return ok({ ...result });
-      } catch (error: unknown) {
-        return fail(error);
-      }
-    },
-  );
+      async () => {
+        try {
+          assertPluginHasSections(client, MIN_PRIORITIES_PLUGIN_VERSION, what);
+          const result = await client.getPrioritiesOnly();
+          return ok({ ...result });
+        } catch (error: unknown) {
+          return fail(error);
+        }
+      },
+    );
+
+    server.registerTool(
+      setName,
+      {
+        description: `Turns the SP fork's "Highlighted only" filter on or off, ${setText}. Needs the SP fork app.${alias(setName)}`,
+        inputSchema: {
+          enabled: z.boolean().describe('true to turn the filter on, false to turn it off'),
+        },
+      },
+      async ({ enabled }) => {
+        try {
+          assertPluginHasSections(client, MIN_PRIORITIES_PLUGIN_VERSION, what);
+          const result = await client.setPrioritiesOnly(enabled);
+          return ok({ ...result });
+        } catch (error: unknown) {
+          return fail(error);
+        }
+      },
+    );
+  }
 }

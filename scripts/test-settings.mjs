@@ -64,8 +64,10 @@ const tools = {};
 const server = { registerTool: (name, def, handler) => (tools[name] = { def, handler }) };
 setupSettingTools(server, client);
 assert.deepEqual(Object.keys(tools).sort(), [
+  'get_highlighted_only',
   'get_no_default_date_in_today',
   'get_priorities_only',
+  'set_highlighted_only',
   'set_no_default_date_in_today',
   'set_priorities_only',
 ]);
@@ -92,20 +94,32 @@ parseFails({});
 parseFails({ enabled: 'yes' });
 parseFails({ enabled: 1 });
 
-// "Priorities only" (priority-highlight): the switch and whether it hides rows now.
-res = await run('get_priorities_only', {});
-assert.deepEqual(res.json, { success: true, enabled: false, isActive: false });
-res = await run('set_priorities_only', { enabled: true });
-assert.deepEqual(res.json, { success: true, enabled: true, isActive: true, changed: true });
-res = await run('set_priorities_only', { enabled: true });
-assert.deepEqual(res.json, { success: true, enabled: true, isActive: true, changed: false });
-prioritiesAvailable = false; // no tag highlights: the star is on, nothing is hidden
-res = await run('get_priorities_only', {});
-assert.deepEqual(res.json, { success: true, enabled: true, isActive: false });
-res = await run('set_priorities_only', { enabled: false });
-assert.deepEqual(res.json, { success: true, enabled: false, isActive: false, changed: true });
-assert.throws(() => z.object(tools.set_priorities_only.def.inputSchema).parse({}));
-assert.throws(() => z.object(tools.set_priorities_only.def.inputSchema).parse({ enabled: 'yes' }));
+// "Highlighted only" (priority-highlight): the switch and whether it hides rows now. The old names
+// "Priorities only" stay as aliases of the same two commands.
+for (const [getName, setName] of [
+  ['get_highlighted_only', 'set_highlighted_only'],
+  ['get_priorities_only', 'set_priorities_only'],
+]) {
+  res = await run(getName, {});
+  assert.deepEqual(res.json, { success: true, enabled: false, isActive: false }, getName);
+  res = await run(setName, { enabled: true });
+  assert.deepEqual(res.json, { success: true, enabled: true, isActive: true, changed: true }, setName);
+  res = await run(setName, { enabled: true });
+  assert.deepEqual(res.json, { success: true, enabled: true, isActive: true, changed: false }, setName);
+  prioritiesAvailable = false; // no tag highlights: the star is on, nothing is hidden
+  res = await run(getName, {});
+  assert.deepEqual(res.json, { success: true, enabled: true, isActive: false }, getName);
+  res = await run(setName, { enabled: false });
+  assert.deepEqual(res.json, { success: true, enabled: false, isActive: false, changed: true }, setName);
+  assert.throws(() => z.object(tools[setName].def.inputSchema).parse({}), setName);
+  assert.throws(() => z.object(tools[setName].def.inputSchema).parse({ enabled: 'yes' }), setName);
+  reset();
+}
+// The alias says so, and the new tools do not.
+assert.match(tools.get_priorities_only.def.description, /Alias of get_highlighted_only/);
+assert.match(tools.set_priorities_only.def.description, /Alias of set_highlighted_only/);
+assert.doesNotMatch(tools.get_highlighted_only.def.description, /Alias/);
+assert.match(tools.get_highlighted_only.def.description, /Highlighted only/);
 reset();
 
 // A failure of the app reaches the caller as it came.
@@ -126,13 +140,15 @@ for (const [name, input] of [
   assert.match(res.text, /1\.0\.13; the Today date tools need 1\.0\.14.*mcp-bridge-plugin\.zip/, name);
 }
 pluginVersion = '1.0.15';
-for (const [name, input] of [
-  ['get_priorities_only', {}],
-  ['set_priorities_only', { enabled: true }],
+for (const [name, input, label] of [
+  ['get_highlighted_only', {}, 'Highlighted only'],
+  ['set_highlighted_only', { enabled: true }, 'Highlighted only'],
+  ['get_priorities_only', {}, 'Priorities only'],
+  ['set_priorities_only', { enabled: true }, 'Priorities only'],
 ]) {
   res = await run(name, input);
   assert.equal(res.isError, true, name);
-  assert.match(res.text, /1\.0\.15; the Priorities only tools need 1\.0\.16.*mcp-bridge-plugin\.zip/, name);
+  assert.match(res.text, new RegExp(`1\\.0\\.15; the ${label} tools need 1\\.0\\.16.*mcp-bridge-plugin\\.zip`), name);
 }
 assert.equal(calls.length, 0);
 
