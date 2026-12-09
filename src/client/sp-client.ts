@@ -63,6 +63,16 @@ export interface SpSwitchSettingResult extends SpSwitchReading {
   changed: boolean;
 }
 
+/** The SP fork's "Priorities only" filter (priority-highlight): the switch, and whether it hides rows now. */
+export interface SpPrioritiesOnlyReading {
+  enabled: boolean;
+  isActive: boolean;
+}
+
+export interface SpPrioritiesOnlyResult extends SpPrioritiesOnlyReading {
+  changed: boolean;
+}
+
 /** moveTaskToSection's options: afterTaskId omitted = end of the section, null = its top. */
 export interface MoveToSectionOptions {
   afterTaskId?: string | null;
@@ -335,6 +345,16 @@ export class SuperProductivityClient {
 
   async setNoDefaultDateInToday(enabled: boolean): Promise<SpSwitchSettingResult> {
     const response = await this.client.post("/api/settings/no-default-date-in-today", { enabled });
+    return response.data.data;
+  }
+
+  async getPrioritiesOnly(): Promise<SpPrioritiesOnlyReading> {
+    const response = await this.client.get("/api/settings/priorities-only");
+    return response.data.data;
+  }
+
+  async setPrioritiesOnly(enabled: boolean): Promise<SpPrioritiesOnlyResult> {
+    const response = await this.client.post("/api/settings/priorities-only", { enabled });
     return response.data.data;
   }
 

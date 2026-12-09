@@ -50,7 +50,7 @@
       );
       // Heartbeat: emit version stamp on connect. Server logs this so we can
       // always tell which plugin code is actually running. Cheap; do not remove.
-      socket.emit("event:debug:startup", { version: "1.0.15", socketId: socket.id });
+      socket.emit("event:debug:startup", { version: "1.0.16", socketId: socket.id });
     });
 
     socket.on("disconnect", function (reason, details) {
@@ -597,12 +597,14 @@
 
     // App settings (1.0.14): the SP fork's "Tasks added from Today get no date" switch. The fork's
     // plugin API (getNoDefaultDateInToday, setNoDefaultDateInToday) reads and writes it; a value that
-    // is not a boolean is refused by the app with a plain message, which goes back unchanged.
-    function settingsCall(method, args, callback) {
+    // is not a boolean is refused by the app with a plain message, which goes back unchanged. 1.0.16
+    // adds the "Priorities only" filter of the work view's header star (getPrioritiesOnly,
+    // setPrioritiesOnly), which comes with the fork's priority-highlight feature.
+    function settingsCall(method, args, callback, feature) {
       if (typeof api[method] !== "function") {
         callback({
           error: method + " is not available in this Super Productivity build " +
-            "(the SP fork adds it with its add-task-no-default-today feature)",
+            "(the SP fork adds it with its " + (feature || "add-task-no-default-today") + " feature)",
         });
         return;
       }
@@ -619,6 +621,15 @@
     socket.on("settings:setNoDefaultDateInToday", function (data, callback) {
       var d = data || {};
       settingsCall("setNoDefaultDateInToday", [d.enabled], callback);
+    });
+
+    socket.on("settings:getPrioritiesOnly", function (data, callback) {
+      settingsCall("getPrioritiesOnly", [], callback, "priority-highlight");
+    });
+
+    socket.on("settings:setPrioritiesOnly", function (data, callback) {
+      var d = data || {};
+      settingsCall("setPrioritiesOnly", [d.enabled], callback, "priority-highlight");
     });
 
     // --- Event Hooks (Plugin -> Server) ---

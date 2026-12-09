@@ -37,6 +37,8 @@ import type {
   MoveToSectionOptions,
   SpCalendarInfo,
   SpCalendarSettingResult,
+  SpPrioritiesOnlyReading,
+  SpPrioritiesOnlyResult,
   SpSwitchReading,
   SpSwitchSettingResult,
   SpReviewKindReading,
@@ -341,6 +343,14 @@ class SocketSuperProductivityClient {
 
     async setNoDefaultDateInToday(enabled: boolean): Promise<SpSwitchSettingResult> {
       return this.emitWithAck("settings:setNoDefaultDateInToday", { enabled });
+    }
+
+    async getPrioritiesOnly(): Promise<SpPrioritiesOnlyReading> {
+      return this.emitWithAck("settings:getPrioritiesOnly", {});
+    }
+
+    async setPrioritiesOnly(enabled: boolean): Promise<SpPrioritiesOnlyResult> {
+      return this.emitWithAck("settings:setPrioritiesOnly", { enabled });
     }
 
     // sectionId stays in the payload when null (null takes the task out of its section).

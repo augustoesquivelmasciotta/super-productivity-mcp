@@ -19,12 +19,16 @@ const { z } = await import('zod');
 let calls;
 let pluginVersion;
 let value;
+let prioritiesOn;
+let prioritiesAvailable;
 let failWith;
 
 const reset = () => {
   calls = [];
-  pluginVersion = '1.0.14';
+  pluginVersion = '1.0.16';
   value = false;
+  prioritiesOn = false;
+  prioritiesAvailable = true;
   failWith = null;
 };
 
@@ -42,12 +46,29 @@ const client = {
     value = enabled;
     return { enabled, changed };
   },
+  getPrioritiesOnly: async () => {
+    calls.push({ op: 'getPriorities' });
+    if (failWith) throw new Error(failWith);
+    return { enabled: prioritiesOn, isActive: prioritiesOn && prioritiesAvailable };
+  },
+  setPrioritiesOnly: async (enabled) => {
+    calls.push({ op: 'setPriorities', enabled });
+    if (failWith) throw new Error(failWith);
+    const changed = prioritiesOn !== enabled;
+    prioritiesOn = enabled;
+    return { enabled, isActive: enabled && prioritiesAvailable, changed };
+  },
 };
 
 const tools = {};
 const server = { registerTool: (name, def, handler) => (tools[name] = { def, handler }) };
 setupSettingTools(server, client);
-assert.deepEqual(Object.keys(tools).sort(), ['get_no_default_date_in_today', 'set_no_default_date_in_today']);
+assert.deepEqual(Object.keys(tools).sort(), [
+  'get_no_default_date_in_today',
+  'get_priorities_only',
+  'set_no_default_date_in_today',
+  'set_priorities_only',
+]);
 
 const run = async (name, input) => {
   const parsed = z.object(tools[name].def.inputSchema).parse(input);
@@ -71,6 +92,22 @@ parseFails({});
 parseFails({ enabled: 'yes' });
 parseFails({ enabled: 1 });
 
+// "Priorities only" (priority-highlight): the switch and whether it hides rows now.
+res = await run('get_priorities_only', {});
+assert.deepEqual(res.json, { success: true, enabled: false, isActive: false });
+res = await run('set_priorities_only', { enabled: true });
+assert.deepEqual(res.json, { success: true, enabled: true, isActive: true, changed: true });
+res = await run('set_priorities_only', { enabled: true });
+assert.deepEqual(res.json, { success: true, enabled: true, isActive: true, changed: false });
+prioritiesAvailable = false; // no tag highlights: the star is on, nothing is hidden
+res = await run('get_priorities_only', {});
+assert.deepEqual(res.json, { success: true, enabled: true, isActive: false });
+res = await run('set_priorities_only', { enabled: false });
+assert.deepEqual(res.json, { success: true, enabled: false, isActive: false, changed: true });
+assert.throws(() => z.object(tools.set_priorities_only.def.inputSchema).parse({}));
+assert.throws(() => z.object(tools.set_priorities_only.def.inputSchema).parse({ enabled: 'yes' }));
+reset();
+
 // A failure of the app reaches the caller as it came.
 failWith = 'Timeout waiting for plugin response';
 res = await run('get_no_default_date_in_today', {});
@@ -87,6 +124,15 @@ for (const [name, input] of [
   res = await run(name, input);
   assert.equal(res.isError, true, name);
   assert.match(res.text, /1\.0\.13; the Today date tools need 1\.0\.14.*mcp-bridge-plugin\.zip/, name);
+}
+pluginVersion = '1.0.15';
+for (const [name, input] of [
+  ['get_priorities_only', {}],
+  ['set_priorities_only', { enabled: true }],
+]) {
+  res = await run(name, input);
+  assert.equal(res.isError, true, name);
+  assert.match(res.text, /1\.0\.15; the Priorities only tools need 1\.0\.16.*mcp-bridge-plugin\.zip/, name);
 }
 assert.equal(calls.length, 0);
 
@@ -136,13 +182,22 @@ const plugin = loadPlugin({
     if (typeof args[0] !== 'boolean') throw new Error('enabled must be true or false');
     return { enabled: args[0], changed: true };
   },
+  getPrioritiesOnly: async (...args) => {
+    apiCalls.push(['getPriorities', ...args]);
+    return { enabled: false, isActive: false };
+  },
+  setPrioritiesOnly: async (...args) => {
+    apiCalls.push(['setPriorities', ...args]);
+    if (typeof args[0] !== 'boolean') throw new Error('enabled must be true or false');
+    return { enabled: args[0], isActive: args[0], changed: true };
+  },
 });
 
 // The heartbeat carries the version of manifest.json (package.json says the same), 1.0.14 or later.
 plugin.handlers.connect();
 assert.equal(plugin.emitted.find((e) => e.event === 'event:debug:startup').payload.version, manifest.version);
 assert.equal(pluginPackage.version, manifest.version);
-assert.ok(Number(manifest.version.split('.')[2]) >= 14, `plugin ${manifest.version} is older than the setting tools`);
+assert.ok(Number(manifest.version.split('.')[2]) >= 16, `plugin ${manifest.version} is older than the setting tools`);
 
 // plugin.js is what SP loads: socket.io.min.js + plugin-logic.js.
 assert.ok(
@@ -156,7 +211,12 @@ assert.ok(
 const serverSource = fs.readFileSync(path.join(root, 'src', 'index.ts'), 'utf8');
 const emittedEvents = [...serverSource.matchAll(/emitWithAck\(\s*["'](settings:[A-Za-z]+)["']/g)].map((m) => m[1]).sort();
 const handledEvents = Object.keys(plugin.handlers).filter((e) => e.startsWith('settings:')).sort();
-assert.deepEqual(handledEvents, ['settings:getNoDefaultDateInToday', 'settings:setNoDefaultDateInToday']);
+assert.deepEqual(handledEvents, [
+  'settings:getNoDefaultDateInToday',
+  'settings:getPrioritiesOnly',
+  'settings:setNoDefaultDateInToday',
+  'settings:setPrioritiesOnly',
+]);
 assert.deepEqual(emittedEvents, handledEvents);
 
 assert.deepEqual(await plugin.ask('settings:getNoDefaultDateInToday', {}), { enabled: false });
@@ -170,14 +230,28 @@ assert.deepEqual(await plugin.ask('settings:setNoDefaultDateInToday', { enabled:
   error: 'enabled must be true or false',
 });
 
+assert.deepEqual(await plugin.ask('settings:getPrioritiesOnly', {}), { enabled: false, isActive: false });
+assert.deepEqual(apiCalls.pop(), ['getPriorities']);
+assert.deepEqual(await plugin.ask('settings:setPrioritiesOnly', { enabled: true, extra: 'dropped' }), {
+  enabled: true,
+  isActive: true,
+  changed: true,
+});
+assert.deepEqual(apiCalls.pop(), ['setPriorities', true]);
+assert.deepEqual(await plugin.ask('settings:setPrioritiesOnly', { enabled: 'yes' }), {
+  error: 'enabled must be true or false',
+});
+
 // A build without the methods says so instead of hanging.
 const bare = loadPlugin({ registerHook() {}, onUnload() {} });
-for (const [event, data] of [
-  ['settings:getNoDefaultDateInToday', {}],
-  ['settings:setNoDefaultDateInToday', { enabled: true }],
+for (const [event, data, feature] of [
+  ['settings:getNoDefaultDateInToday', {}, 'add-task-no-default-today'],
+  ['settings:setNoDefaultDateInToday', { enabled: true }, 'add-task-no-default-today'],
+  ['settings:getPrioritiesOnly', {}, 'priority-highlight'],
+  ['settings:setPrioritiesOnly', { enabled: true }, 'priority-highlight'],
 ]) {
   const answer = await bare.ask(event, data);
-  assert.match(answer.error, /is not available in this Super Productivity build.*add-task-no-default-today/, event);
+  assert.match(answer.error, new RegExp(`is not available in this Super Productivity build.*${feature}`), event);
 }
 
 console.log('test-settings: all checks passed');
