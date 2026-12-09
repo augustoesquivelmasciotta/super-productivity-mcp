@@ -43,7 +43,7 @@
       );
       // Heartbeat: emit version stamp on connect. Server logs this so we can
       // always tell which plugin code is actually running. Cheap; do not remove.
-      socket.emit("event:debug:startup", { version: "1.0.14", socketId: socket.id });
+      socket.emit("event:debug:startup", { version: "1.0.15", socketId: socket.id });
     });
 
     socket.on("disconnect", function (reason, details) {
@@ -332,10 +332,26 @@
         .catch(function (err) { callback({ error: err.message || String(err) }); });
     });
 
+    // Dispatch fix (1.0.15). PluginAPI.dispatchAction takes ONE object, {type, ...props}, and returns
+    // nothing (it throws at once when SP's plugin whitelist refuses the type).
+    // The old handler passed (type, payload) and chained .then on the result,
+    // so SP threw or .then failed and the callback never fired: a timeout.
     socket.on("actions:dispatch", function (data, callback) {
-      api.dispatchAction(data.action, data.payload)
-        .then(function () { callback({ success: true }); })
-        .catch(function (err) { callback({ error: err.message || String(err) }); });
+      try {
+        var props = data && data.payload;
+        if (props !== undefined && props !== null && (typeof props !== "object" || Array.isArray(props))) {
+          throw new Error("payload must be an object of action props, e.g. {\"id\": \"<task id>\"}");
+        }
+        if (!data || typeof data.action !== "string" || !data.action) {
+          throw new Error("action must be a non-empty action type string");
+        }
+        var action = Object.assign({}, props || {}, { type: data.action });
+        Promise.resolve(api.dispatchAction(action))
+          .then(function () { callback({ success: true }); })
+          .catch(function (err) { callback({ error: (err && err.message) || String(err) }); });
+      } catch (err) {
+        callback({ error: (err && err.message) || String(err) });
+      }
     });
 
     socket.on("window:focus", function (data, callback) {

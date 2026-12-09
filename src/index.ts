@@ -242,6 +242,7 @@ class SocketSuperProductivityClient {
       return this.emitWithAck("config:get");
     }
 
+    // payload = the action's props; the plugin sends {type: action, ...payload} to PluginAPI.dispatchAction.
     async dispatchAction(action: string, payload?: any): Promise<void> {
       return this.emitWithAck("actions:dispatch", { action, payload });
     }

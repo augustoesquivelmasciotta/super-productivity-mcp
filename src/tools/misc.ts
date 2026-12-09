@@ -45,7 +45,9 @@ export function setupMiscTools(server: McpServer, client: SuperProductivityClien
         payload: z
           .any()
           .optional()
-          .describe("Second argument to dispatchAction; shape depends on the action type."),
+          .describe(
+            "Props of the action, merged with the type into the one object PluginAPI.dispatchAction takes (plugin 1.0.15 or later), e.g. {\"id\": \"<task id>\"} for [Task] SetCurrentTask; {\"id\": null} stops tracking. Shape depends on the action type; SP's own plugin whitelist can still refuse the type.",
+          ),
       },
     },
     async ({ action, payload }) => {
