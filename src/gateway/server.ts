@@ -27,6 +27,8 @@ export interface GatewayConfig {
   stateDir: string;
   denyTools: Set<string>;
   extraRedirectUris: string[];
+  /** What the login page says the client wants to use, e.g. "your Super Productivity tasks". */
+  serviceName?: string;
   now?: () => number;
 }
 
@@ -37,6 +39,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv): GatewayConfig {
     upstreamUrl: (env.UPSTREAM_URL ?? 'http://127.0.0.1:3996').replace(/\/+$/, ''),
     stateDir: env.GATEWAY_STATE_DIR ?? `${home}/.config/sp-mcp-gateway`,
     denyTools: parseDenyList(env.GATEWAY_DENY_TOOLS),
+    serviceName: env.GATEWAY_SERVICE_NAME || undefined,
     extraRedirectUris: (env.GATEWAY_EXTRA_REDIRECT_URIS ?? '')
       .split(',')
       .map((s) => s.trim())
@@ -266,7 +269,7 @@ export function createGateway(config: GatewayConfig): Gateway {
   function authorizeForm(p: AuthParams, csrf: string, message?: string): string {
     const hidden = (k: string, v: string | undefined) =>
       v === undefined ? '' : `<input type="hidden" name="${k}" value="${esc(v)}">`;
-    return `<p><b>${esc(p.client.name ?? 'An application')}</b> wants to use your Super Productivity tasks through the remote connector.</p>${
+    return `<p><b>${esc(p.client.name ?? 'An application')}</b> wants to use ${esc(config.serviceName ?? 'your Super Productivity tasks')} through the remote connector.</p>${
       message ? `<p class="err">${esc(message)}</p>` : ''
     }<form method="post" action="${basePath}/authorize">${hidden('client_id', p.client.id)}${hidden('redirect_uri', p.redirectUri)}${hidden('state', p.state)}${hidden('code_challenge', p.challenge)}${hidden('code_challenge_method', 'S256')}${hidden('resource', p.resource)}${hidden('response_type', 'code')}${hidden('csrf', csrf)}<label>Passphrase<input type="password" name="passphrase" autocomplete="current-password" autofocus required></label><button type="submit">Approve</button></form>`;
   }

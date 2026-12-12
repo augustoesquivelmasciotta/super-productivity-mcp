@@ -362,6 +362,7 @@ describe('gateway under a path prefix', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gw-prefix-'));
     const g = createGateway({
       publicUrl: `${PUBLIC}/calendar`,
+      serviceName: 'your Nextcloud calendar',
       upstreamUrl: 'http://127.0.0.1:9',
       stateDir: dir,
       denyTools: parseDenyList(undefined),
@@ -378,7 +379,9 @@ describe('gateway under a path prefix', () => {
     assert.equal(meta.authorization_endpoint, `${PUBLIC}/calendar/authorize`);
     const page = await fetch(`${b}/authorize?${authQuery(client, pkce().challenge)}`);
     assert.equal(page.status, 200);
-    assert.match(await page.text(), /<form method="post" action="\/calendar\/authorize">/);
+    const html = await page.text();
+    assert.match(html, /<form method="post" action="\/calendar\/authorize">/);
+    assert.match(html, /wants to use your Nextcloud calendar through/);
     assert.match(page.headers.get('set-cookie'), /Path=\/calendar\/authorize;/);
     await g.close();
     fs.rmSync(dir, { recursive: true, force: true });
