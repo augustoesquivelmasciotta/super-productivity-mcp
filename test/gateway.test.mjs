@@ -356,3 +356,31 @@ describe('gateway without passphrase', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe('gateway under a path prefix', () => {
+  it('points the login form and its cookie at the prefixed /authorize', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gw-prefix-'));
+    const g = createGateway({
+      publicUrl: `${PUBLIC}/calendar`,
+      upstreamUrl: 'http://127.0.0.1:9',
+      stateDir: dir,
+      denyTools: parseDenyList(undefined),
+      extraRedirectUris: [],
+    });
+    const b = `http://127.0.0.1:${await g.listen(0, '127.0.0.1')}`;
+    await g.store.setPassphrase(PASS);
+    const reg = await fetch(`${b}/register`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ client_name: 'Test', redirect_uris: [REDIRECT] }),
+    });
+    const client = await reg.json();
+    const meta = await (await fetch(`${b}/.well-known/oauth-authorization-server`)).json();
+    assert.equal(meta.authorization_endpoint, `${PUBLIC}/calendar/authorize`);
+    const page = await fetch(`${b}/authorize?${authQuery(client, pkce().challenge)}`);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /<form method="post" action="\/calendar\/authorize">/);
+    assert.match(page.headers.get('set-cookie'), /Path=\/calendar\/authorize;/);
+    await g.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});

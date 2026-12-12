@@ -175,6 +175,8 @@ export function createGateway(config: GatewayConfig): Gateway {
   const allowedRedirects = new Set([...DEFAULT_REDIRECT_URIS, ...config.extraRedirectUris]);
   const secureCookie = publicUrl.startsWith('https://');
   const mcpResource = `${publicUrl}/mcp`;
+  // Path the public URL is mounted under (e.g. /calendar behind a Funnel path mount), '' at the root.
+  const basePath = publicUrl ? new URL(publicUrl).pathname.replace(/\/+$/, '') : '';
 
   const resourceMetadata = {
     resource: mcpResource,
@@ -266,11 +268,11 @@ export function createGateway(config: GatewayConfig): Gateway {
       v === undefined ? '' : `<input type="hidden" name="${k}" value="${esc(v)}">`;
     return `<p><b>${esc(p.client.name ?? 'An application')}</b> wants to use your Super Productivity tasks through the remote connector.</p>${
       message ? `<p class="err">${esc(message)}</p>` : ''
-    }<form method="post" action="/authorize">${hidden('client_id', p.client.id)}${hidden('redirect_uri', p.redirectUri)}${hidden('state', p.state)}${hidden('code_challenge', p.challenge)}${hidden('code_challenge_method', 'S256')}${hidden('resource', p.resource)}${hidden('response_type', 'code')}${hidden('csrf', csrf)}<label>Passphrase<input type="password" name="passphrase" autocomplete="current-password" autofocus required></label><button type="submit">Approve</button></form>`;
+    }<form method="post" action="${basePath}/authorize">${hidden('client_id', p.client.id)}${hidden('redirect_uri', p.redirectUri)}${hidden('state', p.state)}${hidden('code_challenge', p.challenge)}${hidden('code_challenge_method', 'S256')}${hidden('resource', p.resource)}${hidden('response_type', 'code')}${hidden('csrf', csrf)}<label>Passphrase<input type="password" name="passphrase" autocomplete="current-password" autofocus required></label><button type="submit">Approve</button></form>`;
   }
 
   function cookieFor(csrf: string): string {
-    return `gw_csrf=${csrf}; Path=/authorize; HttpOnly; SameSite=Strict; Max-Age=900${secureCookie ? '; Secure' : ''}`;
+    return `gw_csrf=${csrf}; Path=${basePath}/authorize; HttpOnly; SameSite=Strict; Max-Age=900${secureCookie ? '; Secure' : ''}`;
   }
 
   function newCsrf(): string {
