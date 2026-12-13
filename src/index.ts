@@ -33,6 +33,7 @@ import { setupReviewTools } from "./tools/reviews.js";
 import { setupCalendarTools } from "./tools/calendars.js";
 import { setupSettingTools } from "./tools/settings.js";
 import { setupSectionTools } from "./tools/sections.js";
+import { setupFolderTools } from "./tools/folders.js";
 import type {
   MoveToSectionOptions,
   SpCalendarInfo,
@@ -554,6 +555,7 @@ program
         setupReviewTools(server, spClient);
         setupCalendarTools(server, spClient);
         setupSettingTools(server, spClient);
+        setupFolderTools(server);
 
         await server.connect(transport);
       } else {

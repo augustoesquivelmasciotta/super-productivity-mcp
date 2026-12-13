@@ -21,6 +21,7 @@
     "docker:restart": "bash scripts/restart-mcp-docker.sh",
     "plugin:zip": "cd mcp-bridge-plugin && npm run package",
     "test:gateway": "npm run build && node --test test/gateway.test.mjs",
+    "test:folders": "npm run build && node --test test/folders.test.mjs",
     "gateway": "node dist/gateway.js"
   },
   "keywords": [

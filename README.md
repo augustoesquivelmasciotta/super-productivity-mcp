@@ -77,6 +77,8 @@ http://localhost:<PORT>/mcp
 
 Task tools include `list_tasks`, `create_task`, `update_task`, `duplicate_task`, `delete_task`, `complete_task`, `batch_update_tasks`, `reorder_tasks`, and scheduling-related fields where the app supports them. There are also project, tag, counter, UI, data, and productivity-helper tools. Inspect the running server with your MCP client’s tool list for the authoritative set.
 
+The sidebar’s project folders (`list_folders`, `create_folder`, `rename_folder`, `move_project_to_folder`) do not go through the plugin: they call the local REST API of Super Productivity Fork (v20.3.2-12 or later), which must be running. `SP_REST_URL` (default `http://127.0.0.1:3876`) and `SP_REST_TOKEN_FILE` (default the fork’s `local-rest-api-token` under `~/Library/Application Support/superProductivityFork/`) override where.
+
 ## npm scripts
 
 | Script | Purpose |
