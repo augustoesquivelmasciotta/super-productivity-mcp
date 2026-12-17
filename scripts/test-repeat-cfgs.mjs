@@ -1,5 +1,6 @@
-// Checks the repeat-config writes end to end without the app: the three MCP tools against a fake
-// client (fields passed through, null kept, an old plugin named instead of a timeout) and the plugin's
+// Checks the repeat-config writes end to end without the app: the four MCP tools against a fake
+// client (fields passed through, null kept, an old plugin named instead of a timeout, the move tool's
+// target check and its 1.0.18 gate) and the plugin's
 // socket handlers run in a sandbox against a fake socket and a fake PluginAPI (each answer carries
 // the stored config, failures come back as { error }). Run after `npm run build`:
 //   node scripts/test-repeat-cfgs.mjs [distDir]
@@ -38,11 +39,24 @@ const client = {
     calls.push({ op: 'delete', repeatCfgId });
     return { repeatCfgId, deleted: true };
   },
+  moveTaskRepeatCfgToParent: async (repeatCfgId, target) => {
+    calls.push({ op: 'move', repeatCfgId, target });
+    if (failWith) throw new Error(failWith);
+    return moveAnswer;
+  },
+};
+const moveAnswer = {
+  repeatCfgId: 'c1',
+  repeatCfg: { id: 'c1', parentTaskId: 'p1', parentRepeatCfgId: 'pc1' },
+  parentTaskId: 'p1',
+  movedCopy: { fromId: 'rpt_c1_2026-12-17', toId: 'rpt_c1_ins_2026-12-17' },
+  copyLeft: null,
 };
 setupRepeatCfgTools(server, client);
 assert.deepEqual(Object.keys(tools).sort(), [
   'create_task_repeat_cfg',
   'delete_task_repeat_cfg',
+  'move_task_repeat_cfg_to_parent',
   'update_task_repeat_cfg',
 ]);
 
@@ -103,6 +117,17 @@ parseFails('create_task_repeat_cfg', { taskId: 't1', repeatEvery: 0 });
 parseFails('create_task_repeat_cfg', { taskId: 't1', monthlyWeekday: 7 });
 parseFails('create_task_repeat_cfg', {});
 
+// M1: a subtask id is passed through like any task id and the answer comes back (the server holds no
+// refusal of its own, and the description no longer says subtasks are refused).
+res = await run('create_task_repeat_cfg', { taskId: 'subtask-1', quickSetting: 'DAILY' });
+assert.equal(res.isError, false);
+assert.deepEqual(calls.pop(), { op: 'add', taskId: 'subtask-1', cfg: { quickSetting: 'DAILY' } });
+assert.equal(res.json.repeatCfgId, 'cfg-new');
+assert.doesNotMatch(tools.create_task_repeat_cfg.def.description, /[Rr]efused for subtasks|cannot repeat/);
+assert.match(tools.create_task_repeat_cfg.def.description, /subtask is accepted/);
+assert.match(tools.create_task_repeat_cfg.def.description, /parentRepeatCfgId/);
+assert.match(tools.create_task_repeat_cfg.def.description, /issue/);
+
 // An error from the app comes back as a tool error.
 failWith = 'Task t1 already repeats (repeat config c1). Change it with updateTaskRepeatCfg().';
 res = await run('create_task_repeat_cfg', { taskId: 't1' });
@@ -121,6 +146,59 @@ res = await run('update_task_repeat_cfg', { repeatCfgId: 'c1' });
 assert.equal(res.isError, true);
 assert.match(res.text, /Nothing to change/);
 assert.equal(calls.length, 0);
+
+// M2: the move tool. Neither or both targets are refused before anything is sent.
+pluginVersion = '1.0.18';
+res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1' });
+assert.equal(res.isError, true);
+assert.match(res.text, /exactly one target.*neither/);
+res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1', parentTaskId: 'p1', parentRepeatCfgId: 'pc1' });
+assert.equal(res.isError, true);
+assert.match(res.text, /exactly one target.*both/);
+parseFails('move_task_repeat_cfg_to_parent', { parentTaskId: 'p1' });
+assert.equal(calls.length, 0);
+
+// Plugins 1.0.15 and 1.0.17 are named with the installed and the required version, nothing is sent.
+for (const v of ['1.0.15', '1.0.17']) {
+  pluginVersion = v;
+  res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1', parentTaskId: 'p1' });
+  assert.equal(res.isError, true, v);
+  assert.match(res.text, new RegExp(`is ${v.replace(/\./g, '\\.')}; moving a repeat series needs 1\\.0\\.18 or later.*mcp-bridge-plugin\\.zip`), v);
+}
+assert.equal(calls.length, 0);
+
+// A 1.0.18 plugin gets the call with the arguments, and the app's answer comes back unchanged.
+pluginVersion = '1.0.18';
+res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1', parentTaskId: 'p1' });
+assert.equal(res.isError, false);
+assert.deepEqual(calls.pop(), { op: 'move', repeatCfgId: 'c1', target: { parentTaskId: 'p1' } });
+const { success, ...answerBody } = res.json;
+assert.equal(success, true);
+assert.deepEqual(answerBody, moveAnswer);
+res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1', parentRepeatCfgId: 'pc1' });
+assert.deepEqual(calls.pop(), { op: 'move', repeatCfgId: 'c1', target: { parentRepeatCfgId: 'pc1' } });
+// A copy left in place reports why.
+const savedAnswer = { ...moveAnswer };
+moveAnswer.movedCopy = null;
+moveAnswer.copyLeft = { id: 'rpt_c1_2026-12-17', reason: 'progress' };
+res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1', parentTaskId: 'p1' });
+assert.deepEqual(res.json.copyLeft, { id: 'rpt_c1_2026-12-17', reason: 'progress' });
+assert.equal(res.json.movedCopy, null);
+calls.pop();
+Object.assign(moveAnswer, savedAnswer);
+// An app error comes back as a tool error.
+failWith = 'Parent series has no live copy to move under.';
+res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1', parentRepeatCfgId: 'pc1' });
+assert.equal(res.isError, true);
+assert.match(res.text, /no live copy/);
+calls.pop();
+failWith = null;
+// The other repeat tools keep their 1.0.9 gate: a 1.0.15 plugin still writes.
+pluginVersion = '1.0.15';
+res = await run('delete_task_repeat_cfg', { repeatCfgId: 'c1' });
+assert.equal(res.isError, false);
+calls.pop();
+pluginVersion = '1.0.9';
 
 // Delete.
 res = await run('delete_task_repeat_cfg', { repeatCfgId: 'c1' });
@@ -191,8 +269,13 @@ const api = {
   getAppState: async () => ({ taskRepeatCfgs: stored }),
   addTaskRepeatCfg: async (taskId, cfg) => {
     apiCalls.push(['add', taskId, cfg]);
-    if (taskId === 'sub') throw new Error('A subtask cannot repeat. Make its parent task repeat instead.');
+    if (taskId === 'issue-task') throw new Error('A task linked to an issue cannot repeat.');
     return 'cfg-1';
+  },
+  moveTaskRepeatCfgToParent: async (id, target) => {
+    apiCalls.push(['move', id, target]);
+    if (target.parentTaskId === 'bad') throw new Error('The target is inside the copy\'s own branch.');
+    return { repeatCfgId: id, repeatCfg: { id, stale: true }, parentTaskId: target.parentTaskId ?? 'resolved-copy', movedCopy: null, copyLeft: { id: 'c-1', reason: 'done' } };
   },
   updateTaskRepeatCfg: async (id, changes) => void apiCalls.push(['update', id, changes]),
   deleteTaskRepeatCfg: async (id) => void apiCalls.push(['delete', id]),
@@ -214,9 +297,14 @@ assert.deepEqual(answer, { repeatCfgId: 'cfg-1', repeatCfg: stored['cfg-1'] });
 answer = await plugin.ask('repeatCfgs:create', { taskId: 't1' });
 assert.deepEqual(plain(apiCalls.pop()), ['add', 't1', {}]);
 
+// M1 (plugin side): a subtask id reaches the plugin API like any other; the app decides.
 answer = await plugin.ask('repeatCfgs:create', { taskId: 'sub', cfg: {} });
+assert.deepEqual(plain(apiCalls.pop()), ['add', 'sub', {}]);
+assert.deepEqual(answer, { repeatCfgId: 'cfg-1', repeatCfg: stored['cfg-1'] });
+
+answer = await plugin.ask('repeatCfgs:create', { taskId: 'issue-task', cfg: {} });
 apiCalls.pop();
-assert.deepEqual(answer, { error: 'A subtask cannot repeat. Make its parent task repeat instead.' });
+assert.deepEqual(answer, { error: 'A task linked to an issue cannot repeat.' });
 
 answer = await plugin.ask('repeatCfgs:update', { repeatCfgId: 'cfg-1', changes: { isPaused: true } });
 assert.deepEqual(plain(apiCalls.pop()), ['update', 'cfg-1', { isPaused: true }]);
@@ -230,12 +318,32 @@ answer = await plugin.ask('repeatCfgs:delete', { repeatCfgId: 'cfg-1' });
 assert.deepEqual(plain(apiCalls.pop()), ['delete', 'cfg-1']);
 assert.deepEqual(answer, { repeatCfgId: 'cfg-1', deleted: true });
 
+// M4: repeatCfgs:moveToParent calls the plugin API method with one target, reads the config back,
+// and returns the rest of the app's answer unchanged.
+answer = await plugin.ask('repeatCfgs:moveToParent', { repeatCfgId: 'cfg-1', parentTaskId: 'p1' });
+assert.deepEqual(plain(apiCalls.pop()), ['move', 'cfg-1', { parentTaskId: 'p1' }]);
+assert.deepEqual(answer, {
+  repeatCfgId: 'cfg-1',
+  repeatCfg: stored['cfg-1'],
+  parentTaskId: 'p1',
+  movedCopy: null,
+  copyLeft: { id: 'c-1', reason: 'done' },
+});
+answer = await plugin.ask('repeatCfgs:moveToParent', { repeatCfgId: 'cfg-1', parentRepeatCfgId: 'pc-1' });
+assert.deepEqual(plain(apiCalls.pop()), ['move', 'cfg-1', { parentRepeatCfgId: 'pc-1' }]);
+assert.equal(answer.parentTaskId, 'resolved-copy');
+// A refusal of the app comes back as { error }.
+answer = await plugin.ask('repeatCfgs:moveToParent', { repeatCfgId: 'cfg-1', parentTaskId: 'bad' });
+apiCalls.pop();
+assert.deepEqual(answer, { error: "The target is inside the copy's own branch." });
+
 // A Super Productivity build without the methods says so instead of throwing in the handler.
 const stock = loadPlugin({ registerHook() {}, onUnload() {}, getAppState: api.getAppState });
 for (const [event, method] of [
   ['repeatCfgs:create', 'addTaskRepeatCfg'],
   ['repeatCfgs:update', 'updateTaskRepeatCfg'],
   ['repeatCfgs:delete', 'deleteTaskRepeatCfg'],
+  ['repeatCfgs:moveToParent', 'moveTaskRepeatCfgToParent'],
 ]) {
   answer = await stock.ask(event, { taskId: 't1', repeatCfgId: 'cfg-1' });
   assert.match(answer.error, new RegExp(`${method} is not available`), event);

@@ -280,6 +280,17 @@ export class SuperProductivityClient {
     return response.data.data;
   }
 
+  async moveTaskRepeatCfgToParent(
+    repeatCfgId: string,
+    target: { parentTaskId: string } | { parentRepeatCfgId: string },
+  ): Promise<Record<string, unknown>> {
+    const response = await this.client.post(
+      `/api/task-repeat-cfgs/${repeatCfgId}/move-to-parent`,
+      target,
+    );
+    return response.data.data;
+  }
+
   async getSections(contextId?: string): Promise<SpSection[]> {
     const response = await this.client.get("/api/sections", {
       params: contextId !== undefined ? { contextId } : undefined,

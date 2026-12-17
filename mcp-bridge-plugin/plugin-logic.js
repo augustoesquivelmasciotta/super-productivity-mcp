@@ -43,7 +43,7 @@
       );
       // Heartbeat: emit version stamp on connect. Server logs this so we can
       // always tell which plugin code is actually running. Cheap; do not remove.
-      socket.emit("event:debug:startup", { version: "1.0.17", socketId: socket.id });
+      socket.emit("event:debug:startup", { version: "1.0.18", socketId: socket.id });
     });
 
     socket.on("disconnect", function (reason, details) {
@@ -458,6 +458,29 @@
     socket.on("repeatCfgs:delete", function (data, callback) {
       repeatCfgWrite("deleteTaskRepeatCfg", [data.repeatCfgId], callback, function () {
         return { repeatCfgId: data.repeatCfgId, deleted: true };
+      });
+    });
+
+    // Moving a repeat series under a parent (1.0.18). The plugin API method takes
+    // { parentTaskId } or { parentRepeatCfgId } and answers { repeatCfgId, repeatCfg,
+    // parentTaskId, movedCopy, copyLeft }; the config is read back from app state so
+    // the answer carries it as SP stored it, and the rest of the app's answer is
+    // returned unchanged.
+    socket.on("repeatCfgs:moveToParent", function (data, callback) {
+      var d = data || {};
+      var target = d.parentRepeatCfgId != null
+        ? { parentRepeatCfgId: d.parentRepeatCfgId }
+        : { parentTaskId: d.parentTaskId };
+      repeatCfgWrite("moveTaskRepeatCfgToParent", [d.repeatCfgId, target], callback, function (result) {
+        return storedRepeatCfg(d.repeatCfgId).then(function (cfg) {
+          var answer = {};
+          var from = result && typeof result === "object" ? result : {};
+          Object.keys(from).forEach(function (k) { answer[k] = from[k]; });
+          answer.repeatCfgId = d.repeatCfgId;
+          if (cfg) answer.repeatCfg = cfg;
+          else if (answer.repeatCfg === undefined) answer.repeatCfg = null;
+          return answer;
+        });
       });
     });
 

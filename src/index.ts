@@ -286,6 +286,13 @@ class SocketSuperProductivityClient {
       return this.emitWithAck("repeatCfgs:delete", { repeatCfgId });
     }
 
+    async moveTaskRepeatCfgToParent(
+      repeatCfgId: string,
+      target: { parentTaskId: string } | { parentRepeatCfgId: string },
+    ): Promise<Record<string, unknown>> {
+      return this.emitWithAck("repeatCfgs:moveToParent", { repeatCfgId, ...target });
+    }
+
     async getSections(contextId?: string): Promise<SpSection[]> {
       return this.emitWithAck("sections:get", { ...(contextId !== undefined && { contextId }) });
     }

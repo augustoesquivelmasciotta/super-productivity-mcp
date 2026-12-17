@@ -194,6 +194,59 @@ const scheduleCreateSchema = {
 const nullableStr = z.union([z.string(), z.null()]).optional();
 const nullableNum = z.union([z.number(), z.null()]).optional();
 
+/**
+ * Adds, to each repeat config that sits under a parent, what the link points at: the parent series
+ * and its newest live copy (parentRepeatCfgId), or the one live task it is linked to (parentTaskId
+ * alone). Read from the configs and the live task list the server already reads, so it works with
+ * any plugin version. Configs with no parent come back untouched.
+ */
+async function withParentLinks(
+  client: SuperProductivityClient,
+  cfgs: Record<string, any>[],
+): Promise<Record<string, any>[]> {
+  const linked = cfgs.filter((c) => c && (c.parentRepeatCfgId || c.parentTaskId));
+  if (linked.length === 0) return cfgs;
+  const tasksRaw = await client.getTasks();
+  const tasks: Record<string, any>[] = Array.isArray(tasksRaw) ? tasksRaw : [];
+  const byId = new Map<string, Record<string, any>>();
+  for (const t of tasks) byId.set(t.id, t);
+  const cfgById = new Map<string, Record<string, any>>();
+  for (const c of cfgs) if (c && c.id) cfgById.set(c.id, c);
+
+  const currentCopy = (repeatCfgId: string) => {
+    let newest: Record<string, any> | null = null;
+    for (const t of tasks) {
+      if (t.repeatCfgId !== repeatCfgId) continue;
+      if (!newest || (t.created ?? 0) > (newest.created ?? 0)) newest = t;
+    }
+    return newest ? { id: newest.id, title: newest.title, isDone: !!newest.isDone } : null;
+  };
+
+  return cfgs.map((c) => {
+    if (!c) return c;
+    if (c.parentRepeatCfgId) {
+      return {
+        ...c,
+        parentSeries: {
+          repeatCfgId: c.parentRepeatCfgId,
+          title: cfgById.get(c.parentRepeatCfgId)?.title ?? null,
+          currentCopy: currentCopy(c.parentRepeatCfgId),
+        },
+      };
+    }
+    if (c.parentTaskId) {
+      const t = byId.get(c.parentTaskId);
+      return {
+        ...c,
+        parentTask: t
+          ? { id: t.id, title: t.title, repeatCfgId: t.repeatCfgId ?? null, isDone: !!t.isDone }
+          : null,
+      };
+    }
+    return c;
+  });
+}
+
 export function setupTaskTools(server: McpServer, client: SuperProductivityClient) {
   server.registerTool(
     'list_tasks',
@@ -787,13 +840,14 @@ export function setupTaskTools(server: McpServer, client: SuperProductivityClien
     'get_task_repeat_cfgs',
     {
       description:
-        'Lists all recurring-task configurations (repeat cadence, day-of-week, default estimate, etc.) from SP app state.',
+        "Lists all recurring-task configurations (repeat cadence, day-of-week, default estimate, etc.) from SP app state, each as stored. A config placed under a parent carries parentTaskId and, when it follows a repeating parent's series, parentRepeatCfgId; the list then adds parentSeries { repeatCfgId, title, currentCopy: { id, title, isDone } | null } (the parent series and its newest live copy; this is what decides where the next copies go), and for a config linked to one plain task parentTask { id, title, repeatCfgId, isDone } | null (null when that task is no longer live). In series mode parentTaskId is only a hint of where the link was last set. Configs with no parent have neither key.",
       inputSchema: {},
     },
     async () => {
       try {
         const cfgs = await client.getTaskRepeatCfgs();
-        const list = Array.isArray(cfgs) ? cfgs : [];
+        const stored = Array.isArray(cfgs) ? cfgs : [];
+        const list = await withParentLinks(client, stored);
         return {
           content: [
             { type: 'text', text: JSON.stringify({ count: list.length, repeatCfgs: list }, null, 2) },

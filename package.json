@@ -22,6 +22,7 @@
     "plugin:zip": "cd mcp-bridge-plugin && npm run package",
     "test:gateway": "npm run build && node --test test/gateway.test.mjs",
     "test:folders": "npm run build && node --test test/folders.test.mjs",
+    "test:repeat-cfgs": "npm run build && node scripts/test-repeat-cfgs.mjs && node scripts/test-repeat-cfg-parents.mjs",
     "gateway": "node dist/gateway.js"
   },
   "keywords": [

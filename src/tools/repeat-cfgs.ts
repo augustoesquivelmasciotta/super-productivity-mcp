@@ -9,6 +9,8 @@ import { SuperProductivityClient } from '../client/sp-client.js';
 // in the error instead of letting the call wait out the socket timeout.
 
 const MIN_PLUGIN_VERSION = '1.0.9';
+// The move-to-parent handler (repeatCfgs:moveToParent) arrived in MCP Bridge 1.0.18.
+const MIN_MOVE_PLUGIN_VERSION = '1.0.18';
 
 const QUICK_SETTINGS = [
   'DAILY',
@@ -126,12 +128,16 @@ const isOlder = (version: string, than: string): boolean => {
 };
 
 /** Throws when the connected plugin is known to predate the repeat-config handlers. */
-export function assertPluginCanWriteRepeatCfgs(client: SuperProductivityClient): void {
+export function assertPluginCanWriteRepeatCfgs(
+  client: SuperProductivityClient,
+  min: string = MIN_PLUGIN_VERSION,
+  what = 'writing repeat configs',
+): void {
   const status = client.getConnectionStatus() as { lastStartup?: { version?: unknown } | null };
   const version = status?.lastStartup?.version;
-  if (typeof version === 'string' && isOlder(version, MIN_PLUGIN_VERSION)) {
+  if (typeof version === 'string' && isOlder(version, min)) {
     throw new Error(
-      `The MCP Bridge plugin in Super Productivity is ${version}; writing repeat configs needs ${MIN_PLUGIN_VERSION} or later. ` +
+      `The MCP Bridge plugin in Super Productivity is ${version}; ${what} needs ${min} or later. ` +
         'Install super-productivity-mcp/mcp-bridge-plugin.zip in SP (Settings > Plugins).',
     );
   }
@@ -156,7 +162,7 @@ export function setupRepeatCfgTools(server: McpServer, client: SuperProductivity
     'create_task_repeat_cfg',
     {
       description:
-        "Makes a task repeat, as the task's Repeat dialog in SP does: creates its repeat config and schedules the task on the first occurrence. Unset fields take the dialog's defaults (DAILY; title, notes, tags, estimate, time and day from the task). The config belongs to the task's project. Refused for subtasks and for a task that already repeats (use update_task_repeat_cfg). Returns repeatCfgId and the stored config.",
+        "Makes a task repeat, as the task's Repeat dialog in SP does: creates its repeat config and schedules the task on the first occurrence. Unset fields take the dialog's defaults (DAILY; title, notes, tags, estimate, time and day from the task). The config belongs to the task's project. A subtask is accepted: the config's link parentTaskId is derived by the app (never passed), and a subtask of a task that repeats follows that task's series, so each new copy of the parent gets its own copy of this task inside it (the config then also carries parentRepeatCfgId). Refused for a task that already repeats (use update_task_repeat_cfg) and for a task linked to an issue. Returns repeatCfgId and the stored config.",
       inputSchema: {
         taskId: z.string().describe('The task to make repeat (full id)'),
         ...repeatCfgFields,
@@ -211,6 +217,45 @@ export function setupRepeatCfgTools(server: McpServer, client: SuperProductivity
       try {
         assertPluginCanWriteRepeatCfgs(client);
         const result = await client.deleteTaskRepeatCfg(repeatCfgId);
+        return ok(result);
+      } catch (error: unknown) {
+        return fail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'move_task_repeat_cfg_to_parent',
+    {
+      description:
+        "Puts an existing repeat series under a parent task, or under the current copy of a parent series, so its next copies are born inside it (needs the SP fork app and bridge plugin 1.0.18). Give exactly one target: parentTaskId (that task, live and not done) or parentRepeatCfgId (that series' current copy; the series then also keeps the link, so every new copy of the parent holds its own copy of this one). It acts on the series' newest live copy: a copy with no progress that sits at the top level is re-created inside the parent (same repeat day, fields carried over); a copy with progress (done, time spent or tracked) or holding something other than its own template subtasks is left where it is and only the link is set; a copy that already is a subtask is moved. Older copies, live or archived, stay where they are. Refused by the app for an unknown config, a target inside the copy's own branch or of the same series, a cycle, and an issue-linked copy. Returns { repeatCfgId, repeatCfg, parentTaskId, movedCopy: { fromId, toId } | null, copyLeft: { id, reason: 'done' | 'progress' | 'tracked' | 'branch' } | null }.",
+      inputSchema: {
+        repeatCfgId: z.string().describe('The repeat series to move (full id, from get_task_repeat_cfgs or a task repeatCfgId)'),
+        parentTaskId: z
+          .string()
+          .optional()
+          .describe('The task to put the series under (full id). Give this or parentRepeatCfgId, not both'),
+        parentRepeatCfgId: z
+          .string()
+          .optional()
+          .describe("A repeat series to put it under: the series' current copy becomes the parent (full id). Give this or parentTaskId, not both"),
+      },
+    },
+    async ({ repeatCfgId, parentTaskId, parentRepeatCfgId }) => {
+      try {
+        const targets = [parentTaskId, parentRepeatCfgId].filter((t) => t !== undefined);
+        if (targets.length !== 1) {
+          throw new Error(
+            'Give exactly one target: parentTaskId or parentRepeatCfgId (' +
+              (targets.length === 0 ? 'neither was given' : 'both were given') +
+              ').',
+          );
+        }
+        assertPluginCanWriteRepeatCfgs(client, MIN_MOVE_PLUGIN_VERSION, 'moving a repeat series');
+        const result = await client.moveTaskRepeatCfgToParent(
+          repeatCfgId,
+          parentTaskId !== undefined ? { parentTaskId } : { parentRepeatCfgId: parentRepeatCfgId as string },
+        );
         return ok(result);
       } catch (error: unknown) {
         return fail(error);
