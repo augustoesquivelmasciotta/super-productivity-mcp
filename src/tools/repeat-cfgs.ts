@@ -228,7 +228,7 @@ export function setupRepeatCfgTools(server: McpServer, client: SuperProductivity
     'move_task_repeat_cfg_to_parent',
     {
       description:
-        "Puts an existing repeat series under a parent task, or under the current copy of a parent series, so its next copies are born inside it (needs the SP fork app and bridge plugin 1.0.18). Give exactly one target: parentTaskId (that task, live and not done) or parentRepeatCfgId (that series' current copy; the series then also keeps the link, so every new copy of the parent holds its own copy of this one). It acts on the series' newest live copy: a copy with no progress that sits at the top level is re-created inside the parent (same repeat day, fields carried over); a copy with progress (done, time spent or tracked) or holding something other than its own template subtasks is left where it is and only the link is set; a copy that already is a subtask is moved. Older copies, live or archived, stay where they are. Refused by the app for an unknown config, a target inside the copy's own branch or of the same series, a cycle, and an issue-linked copy. Returns { repeatCfgId, repeatCfg, parentTaskId, movedCopy: { fromId, toId } | null, copyLeft: { id, reason: 'done' | 'progress' | 'tracked' | 'branch' } | null }.",
+        "Puts an existing repeat series under a parent task, or under the current copy of a parent series, so its next copies are born inside it, or takes it out of its group (needs the SP fork app and bridge plugin 1.0.18). Give exactly one target: parentTaskId (that task, live and not done), parentRepeatCfgId (that series' current copy; the series then also keeps the link, so every new copy of the parent holds its own copy of this one) or unlink: true (both links are cleared so the next copies are born at the top level, and the newest copy, when it is a subtask, is taken to the top level; one already there stays; older copies are never touched). It acts on the series' newest live copy: a copy with no progress that sits at the top level is re-created inside the parent (same repeat day, fields carried over); a copy with progress (done, time spent or tracked) or holding something other than its own template subtasks is left where it is and only the link is set; a copy that already is a subtask is moved. Older copies, live or archived, stay where they are. Refused by the app for an unknown config, a target inside the copy's own branch or of the same series, a cycle, and an issue-linked copy. Returns { repeatCfgId, repeatCfg, parentTaskId (null after an unlink), movedCopy: { fromId, toId } | null, copyLeft: { id, reason: 'done' | 'progress' | 'tracked' | 'branch' } | null }.",
       inputSchema: {
         repeatCfgId: z.string().describe('The repeat series to move (full id, from get_task_repeat_cfgs or a task repeatCfgId)'),
         parentTaskId: z
@@ -239,22 +239,33 @@ export function setupRepeatCfgTools(server: McpServer, client: SuperProductivity
           .string()
           .optional()
           .describe("A repeat series to put it under: the series' current copy becomes the parent (full id). Give this or parentTaskId, not both"),
+        unlink: z
+          .boolean()
+          .optional()
+          .describe('true takes the series out of any group: both links are cleared and its newest copy, when a subtask, goes to the top level. Give this, parentTaskId or parentRepeatCfgId, only one of them'),
       },
     },
-    async ({ repeatCfgId, parentTaskId, parentRepeatCfgId }) => {
+    async ({ repeatCfgId, parentTaskId, parentRepeatCfgId, unlink }) => {
       try {
-        const targets = [parentTaskId, parentRepeatCfgId].filter((t) => t !== undefined);
+        // unlink: false is the same as not giving it
+        const targets = [parentTaskId, parentRepeatCfgId, unlink ? true : undefined].filter(
+          (t) => t !== undefined,
+        );
         if (targets.length !== 1) {
           throw new Error(
-            'Give exactly one target: parentTaskId or parentRepeatCfgId (' +
-              (targets.length === 0 ? 'neither was given' : 'both were given') +
+            'Give exactly one target: parentTaskId, parentRepeatCfgId or unlink (' +
+              (targets.length === 0 ? 'none was given' : 'more than one was given') +
               ').',
           );
         }
         assertPluginCanWriteRepeatCfgs(client, MIN_MOVE_PLUGIN_VERSION, 'moving a repeat series');
         const result = await client.moveTaskRepeatCfgToParent(
           repeatCfgId,
-          parentTaskId !== undefined ? { parentTaskId } : { parentRepeatCfgId: parentRepeatCfgId as string },
+          unlink
+            ? { parentTaskId: null }
+            : parentTaskId !== undefined
+              ? { parentTaskId }
+              : { parentRepeatCfgId: parentRepeatCfgId as string },
         );
         return ok(result);
       } catch (error: unknown) {

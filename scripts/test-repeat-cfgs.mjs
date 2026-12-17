@@ -151,11 +151,21 @@ assert.equal(calls.length, 0);
 pluginVersion = '1.0.18';
 res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1' });
 assert.equal(res.isError, true);
-assert.match(res.text, /exactly one target.*neither/);
+assert.match(res.text, /exactly one target.*none was given/);
 res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1', parentTaskId: 'p1', parentRepeatCfgId: 'pc1' });
 assert.equal(res.isError, true);
-assert.match(res.text, /exactly one target.*both/);
+assert.match(res.text, /exactly one target.*more than one/);
 parseFails('move_task_repeat_cfg_to_parent', { parentTaskId: 'p1' });
+// unlink is a target of its own: with another one it is refused, unlink false is "not given".
+res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1', unlink: true, parentTaskId: 'p1' });
+assert.equal(res.isError, true);
+assert.match(res.text, /exactly one target.*more than one/);
+res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1', unlink: true, parentRepeatCfgId: 'pc1' });
+assert.equal(res.isError, true);
+res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1', unlink: false });
+assert.equal(res.isError, true);
+assert.match(res.text, /exactly one target.*none was given/);
+parseFails('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1', unlink: 'yes' });
 assert.equal(calls.length, 0);
 
 // Plugins 1.0.15 and 1.0.17 are named with the installed and the required version, nothing is sent.
@@ -177,6 +187,16 @@ assert.equal(success, true);
 assert.deepEqual(answerBody, moveAnswer);
 res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1', parentRepeatCfgId: 'pc1' });
 assert.deepEqual(calls.pop(), { op: 'move', repeatCfgId: 'c1', target: { parentRepeatCfgId: 'pc1' } });
+// unlink: true sends parentTaskId null (the app's unlink), and the plugin passes it on.
+res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1', unlink: true });
+assert.equal(res.isError, false);
+assert.deepEqual(calls.pop(), { op: 'move', repeatCfgId: 'c1', target: { parentTaskId: null } });
+pluginVersion = '1.0.17';
+res = await run('move_task_repeat_cfg_to_parent', { repeatCfgId: 'c1', unlink: true });
+assert.equal(res.isError, true, 'the unlink needs the same 1.0.18 plugin');
+assert.match(res.text, /needs 1\.0\.18 or later/);
+assert.equal(calls.length, 0);
+pluginVersion = '1.0.18';
 // A copy left in place reports why.
 const savedAnswer = { ...moveAnswer };
 moveAnswer.movedCopy = null;
@@ -332,6 +352,10 @@ assert.deepEqual(answer, {
 answer = await plugin.ask('repeatCfgs:moveToParent', { repeatCfgId: 'cfg-1', parentRepeatCfgId: 'pc-1' });
 assert.deepEqual(plain(apiCalls.pop()), ['move', 'cfg-1', { parentRepeatCfgId: 'pc-1' }]);
 assert.equal(answer.parentTaskId, 'resolved-copy');
+// unlink: a null parentTaskId reaches the plugin API as null (JSON keeps it).
+answer = await plugin.ask('repeatCfgs:moveToParent', { repeatCfgId: 'cfg-1', parentTaskId: null });
+assert.deepEqual(plain(apiCalls.pop()), ['move', 'cfg-1', { parentTaskId: null }]);
+assert.equal(answer.repeatCfgId, 'cfg-1');
 // A refusal of the app comes back as { error }.
 answer = await plugin.ask('repeatCfgs:moveToParent', { repeatCfgId: 'cfg-1', parentTaskId: 'bad' });
 apiCalls.pop();

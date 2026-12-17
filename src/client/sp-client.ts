@@ -282,7 +282,7 @@ export class SuperProductivityClient {
 
   async moveTaskRepeatCfgToParent(
     repeatCfgId: string,
-    target: { parentTaskId: string } | { parentRepeatCfgId: string },
+    target: { parentTaskId: string | null } | { parentRepeatCfgId: string },
   ): Promise<Record<string, unknown>> {
     const response = await this.client.post(
       `/api/task-repeat-cfgs/${repeatCfgId}/move-to-parent`,

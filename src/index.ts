@@ -288,7 +288,7 @@ class SocketSuperProductivityClient {
 
     async moveTaskRepeatCfgToParent(
       repeatCfgId: string,
-      target: { parentTaskId: string } | { parentRepeatCfgId: string },
+      target: { parentTaskId: string | null } | { parentRepeatCfgId: string },
     ): Promise<Record<string, unknown>> {
       return this.emitWithAck("repeatCfgs:moveToParent", { repeatCfgId, ...target });
     }
