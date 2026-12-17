@@ -63,6 +63,15 @@ export interface SpSwitchSettingResult extends SpSwitchReading {
   changed: boolean;
 }
 
+/** The SP fork's "Show sections even when sorted" switch of the customizer menu (sections-with-sort). */
+export interface SpSectionsWithSortReading {
+  enabled: boolean;
+}
+
+export interface SpSectionsWithSortResult extends SpSectionsWithSortReading {
+  changed: boolean;
+}
+
 /** The SP fork's "Priorities only" filter (priority-highlight): the switch, and whether it hides rows now. */
 export interface SpPrioritiesOnlyReading {
   enabled: boolean;
@@ -355,6 +364,16 @@ export class SuperProductivityClient {
 
   async setPrioritiesOnly(enabled: boolean): Promise<SpPrioritiesOnlyResult> {
     const response = await this.client.post("/api/settings/priorities-only", { enabled });
+    return response.data.data;
+  }
+
+  async getSectionsWithSort(): Promise<SpSectionsWithSortReading> {
+    const response = await this.client.get("/api/settings/sections-with-sort");
+    return response.data.data;
+  }
+
+  async setSectionsWithSort(enabled: boolean): Promise<SpSectionsWithSortResult> {
+    const response = await this.client.post("/api/settings/sections-with-sort", { enabled });
     return response.data.data;
   }
 

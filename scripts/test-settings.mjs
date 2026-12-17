@@ -20,14 +20,16 @@ let calls;
 let pluginVersion;
 let value;
 let prioritiesOn;
+let sectionsWithSortOn;
 let prioritiesAvailable;
 let failWith;
 
 const reset = () => {
   calls = [];
-  pluginVersion = '1.0.16';
+  pluginVersion = '1.0.17';
   value = false;
   prioritiesOn = false;
+  sectionsWithSortOn = true; // on by default in the app
   prioritiesAvailable = true;
   failWith = null;
 };
@@ -58,6 +60,18 @@ const client = {
     prioritiesOn = enabled;
     return { enabled, isActive: enabled && prioritiesAvailable, changed };
   },
+  getSectionsWithSort: async () => {
+    calls.push({ op: 'getSectionsWithSort' });
+    if (failWith) throw new Error(failWith);
+    return { enabled: sectionsWithSortOn };
+  },
+  setSectionsWithSort: async (enabled) => {
+    calls.push({ op: 'setSectionsWithSort', enabled });
+    if (failWith) throw new Error(failWith);
+    const changed = sectionsWithSortOn !== enabled;
+    sectionsWithSortOn = enabled;
+    return { enabled, changed };
+  },
 };
 
 const tools = {};
@@ -67,9 +81,11 @@ assert.deepEqual(Object.keys(tools).sort(), [
   'get_highlighted_only',
   'get_no_default_date_in_today',
   'get_priorities_only',
+  'get_sections_with_sort',
   'set_highlighted_only',
   'set_no_default_date_in_today',
   'set_priorities_only',
+  'set_sections_with_sort',
 ]);
 
 const run = async (name, input) => {
@@ -122,6 +138,22 @@ assert.doesNotMatch(tools.get_highlighted_only.def.description, /Alias/);
 assert.match(tools.get_highlighted_only.def.description, /Highlighted only/);
 reset();
 
+// "Show sections even when sorted" (sections-with-sort): on by default, same shape as the Today switch.
+reset();
+res = await run('get_sections_with_sort', {});
+assert.deepEqual(res.json, { success: true, enabled: true });
+res = await run('set_sections_with_sort', { enabled: false });
+assert.deepEqual(res.json, { success: true, enabled: false, changed: true });
+res = await run('set_sections_with_sort', { enabled: false });
+assert.deepEqual(res.json, { success: true, enabled: false, changed: false });
+res = await run('get_sections_with_sort', {});
+assert.deepEqual(res.json, { success: true, enabled: false });
+for (const bad of [{}, { enabled: 'yes' }, { enabled: 1 }]) {
+  assert.throws(() => z.object(tools.set_sections_with_sort.def.inputSchema).parse(bad), JSON.stringify(bad));
+}
+assert.match(tools.get_sections_with_sort.def.description, /Show sections even when sorted/);
+reset();
+
 // A failure of the app reaches the caller as it came.
 failWith = 'Timeout waiting for plugin response';
 res = await run('get_no_default_date_in_today', {});
@@ -149,6 +181,15 @@ for (const [name, input, label] of [
   res = await run(name, input);
   assert.equal(res.isError, true, name);
   assert.match(res.text, new RegExp(`1\\.0\\.15; the ${label} tools need 1\\.0\\.16.*mcp-bridge-plugin\\.zip`), name);
+}
+pluginVersion = '1.0.16';
+for (const [name, input] of [
+  ['get_sections_with_sort', {}],
+  ['set_sections_with_sort', { enabled: true }],
+]) {
+  res = await run(name, input);
+  assert.equal(res.isError, true, name);
+  assert.match(res.text, /1\.0\.16; the sections-with-sort tools need 1\.0\.17.*mcp-bridge-plugin\.zip/, name);
 }
 assert.equal(calls.length, 0);
 
@@ -207,13 +248,22 @@ const plugin = loadPlugin({
     if (typeof args[0] !== 'boolean') throw new Error('enabled must be true or false');
     return { enabled: args[0], isActive: args[0], changed: true };
   },
+  getSectionsWithSort: async (...args) => {
+    apiCalls.push(['getSectionsWithSort', ...args]);
+    return { enabled: true };
+  },
+  setSectionsWithSort: async (...args) => {
+    apiCalls.push(['setSectionsWithSort', ...args]);
+    if (typeof args[0] !== 'boolean') throw new Error('setSectionsWithSort: enabled must be true or false');
+    return { enabled: args[0], changed: true };
+  },
 });
 
 // The heartbeat carries the version of manifest.json (package.json says the same), 1.0.14 or later.
 plugin.handlers.connect();
 assert.equal(plugin.emitted.find((e) => e.event === 'event:debug:startup').payload.version, manifest.version);
 assert.equal(pluginPackage.version, manifest.version);
-assert.ok(Number(manifest.version.split('.')[2]) >= 16, `plugin ${manifest.version} is older than the setting tools`);
+assert.ok(Number(manifest.version.split('.')[2]) >= 17, `plugin ${manifest.version} is older than the setting tools`);
 
 // plugin.js is what SP loads: socket.io.min.js + plugin-logic.js.
 assert.ok(
@@ -230,8 +280,10 @@ const handledEvents = Object.keys(plugin.handlers).filter((e) => e.startsWith('s
 assert.deepEqual(handledEvents, [
   'settings:getNoDefaultDateInToday',
   'settings:getPrioritiesOnly',
+  'settings:getSectionsWithSort',
   'settings:setNoDefaultDateInToday',
   'settings:setPrioritiesOnly',
+  'settings:setSectionsWithSort',
 ]);
 assert.deepEqual(emittedEvents, handledEvents);
 
@@ -258,6 +310,17 @@ assert.deepEqual(await plugin.ask('settings:setPrioritiesOnly', { enabled: 'yes'
   error: 'enabled must be true or false',
 });
 
+assert.deepEqual(await plugin.ask('settings:getSectionsWithSort', {}), { enabled: true });
+assert.deepEqual(apiCalls.pop(), ['getSectionsWithSort']);
+assert.deepEqual(await plugin.ask('settings:setSectionsWithSort', { enabled: false, extra: 'dropped' }), {
+  enabled: false,
+  changed: true,
+});
+assert.deepEqual(apiCalls.pop(), ['setSectionsWithSort', false]);
+assert.deepEqual(await plugin.ask('settings:setSectionsWithSort', { enabled: 'yes' }), {
+  error: 'setSectionsWithSort: enabled must be true or false',
+});
+
 // A build without the methods says so instead of hanging.
 const bare = loadPlugin({ registerHook() {}, onUnload() {} });
 for (const [event, data, feature] of [
@@ -265,6 +328,8 @@ for (const [event, data, feature] of [
   ['settings:setNoDefaultDateInToday', { enabled: true }, 'add-task-no-default-today'],
   ['settings:getPrioritiesOnly', {}, 'priority-highlight'],
   ['settings:setPrioritiesOnly', { enabled: true }, 'priority-highlight'],
+  ['settings:getSectionsWithSort', {}, 'sections-with-sort'],
+  ['settings:setSectionsWithSort', { enabled: true }, 'sections-with-sort'],
 ]) {
   const answer = await bare.ask(event, data);
   assert.match(answer.error, new RegExp(`is not available in this Super Productivity build.*${feature}`), event);

@@ -50,7 +50,7 @@
       );
       // Heartbeat: emit version stamp on connect. Server logs this so we can
       // always tell which plugin code is actually running. Cheap; do not remove.
-      socket.emit("event:debug:startup", { version: "1.0.16", socketId: socket.id });
+      socket.emit("event:debug:startup", { version: "1.0.17", socketId: socket.id });
     });
 
     socket.on("disconnect", function (reason, details) {
@@ -630,6 +630,17 @@
     socket.on("settings:setPrioritiesOnly", function (data, callback) {
       var d = data || {};
       settingsCall("setPrioritiesOnly", [d.enabled], callback, "priority-highlight");
+    });
+
+    // 1.0.17 adds the "Show sections even when sorted" switch of the work view's customizer menu
+    // (getSectionsWithSort, setSectionsWithSort), which comes with the fork's sections-with-sort feature.
+    socket.on("settings:getSectionsWithSort", function (data, callback) {
+      settingsCall("getSectionsWithSort", [], callback, "sections-with-sort");
+    });
+
+    socket.on("settings:setSectionsWithSort", function (data, callback) {
+      var d = data || {};
+      settingsCall("setSectionsWithSort", [d.enabled], callback, "sections-with-sort");
     });
 
     // --- Event Hooks (Plugin -> Server) ---

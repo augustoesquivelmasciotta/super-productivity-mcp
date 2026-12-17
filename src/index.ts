@@ -45,6 +45,8 @@ import type {
   SpReviewKindReading,
   SpReviewOutcomeInput,
   SpSection,
+  SpSectionsWithSortReading,
+  SpSectionsWithSortResult,
 } from "./client/sp-client.js";
 
 function tsLog(...parts: unknown[]): void {
@@ -352,6 +354,14 @@ class SocketSuperProductivityClient {
 
     async setPrioritiesOnly(enabled: boolean): Promise<SpPrioritiesOnlyResult> {
       return this.emitWithAck("settings:setPrioritiesOnly", { enabled });
+    }
+
+    async getSectionsWithSort(): Promise<SpSectionsWithSortReading> {
+      return this.emitWithAck("settings:getSectionsWithSort", {});
+    }
+
+    async setSectionsWithSort(enabled: boolean): Promise<SpSectionsWithSortResult> {
+      return this.emitWithAck("settings:setSectionsWithSort", { enabled });
     }
 
     // sectionId stays in the payload when null (null takes the task out of its section).

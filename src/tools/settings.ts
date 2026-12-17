@@ -12,6 +12,8 @@ const MIN_PLUGIN_VERSION = '1.0.14';
 const WHAT = 'the Today date tools';
 // The "Highlighted only" filter handlers (first named "Priorities only") arrived in MCP Bridge 1.0.16.
 const MIN_PRIORITIES_PLUGIN_VERSION = '1.0.16';
+// The "Show sections even when sorted" switch handlers arrived in MCP Bridge 1.0.17.
+const MIN_SECTIONS_WITH_SORT_PLUGIN_VERSION = '1.0.17';
 
 const ok = (payload: Record<string, unknown>) => ({
   content: [{ type: 'text' as const, text: JSON.stringify({ success: true, ...payload }, null, 2) }],
@@ -116,4 +118,46 @@ export function setupSettingTools(server: McpServer, client: SuperProductivityCl
       },
     );
   }
+
+  // The entry under "Sort" in the work view's filter/group/sort menu (sections-with-sort). Its own
+  // plugin handlers, so an older plugin is named in the error instead of waiting out the socket.
+  const sectionsWithSortWhat = 'the sections-with-sort tools';
+
+  server.registerTool(
+    'get_sections_with_sort',
+    {
+      description:
+        'Reads the SP fork\'s switch "Show sections even when sorted", the entry under Sort in the work view\'s filter/group/sort menu: { enabled }. With it on (the default), a project\'s and Today\'s sections and sub-sections stay while a sort is active and the sort orders the tasks inside each section; with it off, a sort replaces the sections with one flat sorted list, as upstream does. A grouping always replaces the sections, and so does a filter, whatever this says. A choice of this device (not synced). Changes nothing. Needs the SP fork app.',
+      inputSchema: {},
+    },
+    async () => {
+      try {
+        assertPluginHasSections(client, MIN_SECTIONS_WITH_SORT_PLUGIN_VERSION, sectionsWithSortWhat);
+        const result = await client.getSectionsWithSort();
+        return ok({ ...result });
+      } catch (error: unknown) {
+        return fail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'set_sections_with_sort',
+    {
+      description:
+        'Turns the SP fork\'s switch "Show sections even when sorted" on or off, the same change its menu entry makes. Returns { enabled, changed }, changed false when it already had that value. It only changes how the work view draws a sorted list on this device; no task or section is touched. Needs the SP fork app.',
+      inputSchema: {
+        enabled: z.boolean().describe('true to keep the sections while sorted, false for the flat sorted list'),
+      },
+    },
+    async ({ enabled }) => {
+      try {
+        assertPluginHasSections(client, MIN_SECTIONS_WITH_SORT_PLUGIN_VERSION, sectionsWithSortWhat);
+        const result = await client.setSectionsWithSort(enabled);
+        return ok({ ...result });
+      } catch (error: unknown) {
+        return fail(error);
+      }
+    },
+  );
 }
