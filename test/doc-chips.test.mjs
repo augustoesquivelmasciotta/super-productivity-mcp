@@ -175,7 +175,7 @@ describe('document chip tools', () => {
     ]) {
       const r = await call(name, args);
       assert.equal(r.isError, true, name);
-      assert.match(r.text, /This build of the app has no (GET|POST) \/tasks\/parent\/attachments.* route \(attachment tools need a newer/, name);
+      assert.match(r.text, /This build of the app has no (GET|POST) \/tasks\/parent\/attachments.* route \(the attachment tools need Super Productivity Fork v20\.3\.2-35 or later\)/, name);
     }
   });
 

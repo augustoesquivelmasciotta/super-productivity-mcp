@@ -27,7 +27,7 @@ interface UnlinkAnswer {
 
 const VIA_REST = "Goes through the app's local REST API, so the app must be running.";
 // Said when the app answers the route as unknown: the build predates this feature.
-const BUILD_HINT = { unknownRoute: 'attachment tools need a newer Super Productivity Fork build' };
+const BUILD_HINT = { unknownRoute: 'the attachment tools need Super Productivity Fork v20.3.2-35 or later' };
 
 const attachmentsRoute = (taskId: string) => `/tasks/${encodeURIComponent(taskId)}/attachments`;
 
