@@ -55,6 +55,22 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
           .boolean()
           .optional()
           .describe("Fork: true to color this tag's tasks and keep them in the Priorities only filter"),
+        workflowSteps: z
+          .array(
+            z.object({
+              name: z.string().describe("Step name, e.g. Mini-recall (1 to 40 characters)"),
+              minutes: z.number().int().describe("Length in minutes (1 to 120)"),
+              command: z
+                .string()
+                .optional()
+                .describe("Optional command the app runs when the step starts (it asks the user once per command)"),
+            }),
+          )
+          .max(1)
+          .optional()
+          .describe(
+            "Fork: the tag's step after a study session (at most one). Pass [] to remove it. To set it and confirm it took, use sp.py set_tag_workflow, which reads it back.",
+          ),
       },
     },
     async (params) => {
@@ -90,7 +106,7 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
     "update_tag",
     {
       description:
-        "Updates an existing tag's title, color, icon, highlight switch (isHighlight) or task order (taskIds). To set the switch and confirm it took, use sp.py set_tag_highlight, which reads it back; to reorder Today, sp.py set_today_order.",
+        "Updates an existing tag's title, color, icon, highlight switch (isHighlight), step after a study session (workflowSteps) or task order (taskIds). To set the switch and confirm it took, use sp.py set_tag_highlight, which reads it back; to reorder Today, sp.py set_today_order.",
       inputSchema: {
         tagId: z.string().describe("Tag ID to update"),
         title: z.string().optional().describe("New tag title"),
@@ -100,6 +116,22 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
           .boolean()
           .optional()
           .describe("Fork: true to color this tag's tasks and keep them in the Priorities only filter, false to turn it off"),
+        workflowSteps: z
+          .array(
+            z.object({
+              name: z.string().describe("Step name, e.g. Mini-recall (1 to 40 characters)"),
+              minutes: z.number().int().describe("Length in minutes (1 to 120)"),
+              command: z
+                .string()
+                .optional()
+                .describe("Optional command the app runs when the step starts (it asks the user once per command)"),
+            }),
+          )
+          .max(1)
+          .optional()
+          .describe(
+            "Fork: the tag's step after a study session (at most one). Pass [] to remove it. To set it and confirm it took, use sp.py set_tag_workflow, which reads it back.",
+          ),
         taskIds: z
           .array(z.string())
           .optional()
