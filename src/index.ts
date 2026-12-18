@@ -35,6 +35,7 @@ import { setupSettingTools } from "./tools/settings.js";
 import { setupSectionTools } from "./tools/sections.js";
 import { setupFolderTools } from "./tools/folders.js";
 import { setupDocChipTools } from "./tools/doc-chips.js";
+import { setupMoveTools } from "./tools/move.js";
 import type {
   MoveToSectionOptions,
   SpCalendarInfo,
@@ -575,6 +576,7 @@ program
         setupSettingTools(server, spClient);
         setupFolderTools(server);
         setupDocChipTools(server);
+        setupMoveTools(server);
 
         await server.connect(transport);
       } else {

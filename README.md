@@ -81,6 +81,8 @@ The sidebar’s project folders (`list_folders`, `create_folder`, `rename_folder
 
 A task’s attachments and document chips (`list_task_attachments`, `unlink_doc_chip`) go through the same local REST API and the same two variables, so the app must be running. `list_task_attachments {taskId}` lists a live task’s or subtask’s attachments with `isDocChip` and, for a document chip, its record (`turn`, `isMissing`, `failure`, `flow`, `related`). `unlink_doc_chip {taskId, attachmentId}` does what the chip menu’s Unlink does (the tracker’s record is dropped and the one attachment is removed, synced like any attachment edit) and only for a document chip: a plain link, file or image attachment, another task’s attachment and an archived task are refused with nothing changed. The unlink is read back with the list and fails if the attachment is still there.
 
+`move_task_to_location {taskId, projectId?, sectionId?, parentTaskId?}` does what the app’s “Move to project” menu does and goes through the same local REST API (`POST /tasks/:id/move`), so the app must be running. Give exactly one place: `parentTaskId` (the first child of that task, in any project), or `projectId` (the top of the project’s list of tasks in no section) with an optional `sectionId` (the top of that section or sub-section). The task keeps its subtasks; a subtask given a project or section is first taken out of its parent. What the menu refuses is refused here with nothing changed (a branch holding a title moved to the Inbox, a repeating or issue-linked task moved under a task, a task moved into its own branch); a task already in that place answers `moved: false`. `move_task_to_section` is unchanged and still places at the end of a section.
+
 ## npm scripts
 
 | Script | Purpose |
