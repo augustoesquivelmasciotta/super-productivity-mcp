@@ -185,7 +185,7 @@ export function setupSectionTools(server: McpServer, client: SuperProductivityCl
     'move_task_to_section',
     {
       description:
-        'Files a task into a section, or with sectionId null takes it out of its section. A task goes to the end of the section unless afterTaskId says where. A project section takes top-level tasks of that project that are in its main list (not the backlog); a Today section takes tasks that are in Today, or their subtasks. Returns the sections whose tasks changed, as SP now holds them.',
+        'Files a task into a section, or with sectionId null takes it out of its section. A task goes to the end of the section unless afterTaskId says where. A project section takes top-level tasks of that project that are in its main list (not the backlog); a Today section takes tasks that are in Today or under one, and tasks planned for a later day (dueDay or dueWithTime after today, or on a later planner day), not done; the task then shows in that section on its day. Returns the sections whose tasks changed, as SP now holds them.',
       inputSchema: {
         taskId: z.string().describe('The task to move (full id)'),
         sectionId: z
