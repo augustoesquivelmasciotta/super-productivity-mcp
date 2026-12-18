@@ -79,6 +79,8 @@ Task tools include `list_tasks`, `create_task`, `update_task`, `duplicate_task`,
 
 The sidebar’s project folders (`list_folders`, `create_folder`, `rename_folder`, `move_project_to_folder`) do not go through the plugin: they call the local REST API of Super Productivity Fork (v20.3.2-12 or later), which must be running. `SP_REST_URL` (default `http://127.0.0.1:3876`) and `SP_REST_TOKEN_FILE` (default the fork’s `local-rest-api-token` under `~/Library/Application Support/superProductivityFork/`) override where.
 
+A task’s attachments and document chips (`list_task_attachments`, `unlink_doc_chip`) go through the same local REST API and the same two variables, so the app must be running. `list_task_attachments {taskId}` lists a live task’s or subtask’s attachments with `isDocChip` and, for a document chip, its record (`turn`, `isMissing`, `failure`, `flow`, `related`). `unlink_doc_chip {taskId, attachmentId}` does what the chip menu’s Unlink does (the tracker’s record is dropped and the one attachment is removed, synced like any attachment edit) and only for a document chip: a plain link, file or image attachment, another task’s attachment and an archived task are refused with nothing changed. The unlink is read back with the list and fails if the attachment is still there.
+
 ## npm scripts
 
 | Script | Purpose |

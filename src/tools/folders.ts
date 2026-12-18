@@ -29,8 +29,9 @@ interface Folder {
 }
 
 const VIA_REST = "Goes through the app's local REST API, so the app must be running.";
+const BUILD_HINT = { unknownRoute: 'project folders need Super Productivity Fork v20.3.2-12 or later' };
 
-const listTree = () => restRequest<TreeNode[]>('GET', '/folders');
+const listTree = () => restRequest<TreeNode[]>('GET', '/folders', undefined, BUILD_HINT);
 
 /** The node with that type and id, and the id of the folder it sits directly in (null = the root). */
 function findNode(
@@ -109,10 +110,15 @@ export function setupFolderTools(server: McpServer) {
     },
     async ({ name, parentFolderId }) => {
       try {
-        const folder = await restRequest<Folder>('POST', '/folders', {
-          name,
-          ...(parentFolderId !== undefined && { parentFolderId }),
-        });
+        const folder = await restRequest<Folder>(
+          'POST',
+          '/folders',
+          {
+            name,
+            ...(parentFolderId !== undefined && { parentFolderId }),
+          },
+          BUILD_HINT,
+        );
         const found = findNode(await readBack(), 'folder', folder.id);
         if (
           !found ||
@@ -142,7 +148,12 @@ export function setupFolderTools(server: McpServer) {
     },
     async ({ folderId, name }) => {
       try {
-        const folder = await restRequest<Folder>('PATCH', `/folders/${encodeURIComponent(folderId)}`, { name });
+        const folder = await restRequest<Folder>(
+          'PATCH',
+          `/folders/${encodeURIComponent(folderId)}`,
+          { name },
+          BUILD_HINT,
+        );
         const found = findNode(await readBack(), 'folder', folderId);
         if (!found || (found.node as FolderNode).name !== folder.name) {
           throw new Error(`Read-back failed: folder ${folderId} does not read back as '${folder.name}'.`);
@@ -175,6 +186,7 @@ export function setupFolderTools(server: McpServer) {
           'POST',
           `/projects/${encodeURIComponent(projectId)}/folder`,
           { folderId },
+          BUILD_HINT,
         );
         const found = findNode(await readBack(), 'project', projectId);
         if (!found || found.parentId !== folderId) {

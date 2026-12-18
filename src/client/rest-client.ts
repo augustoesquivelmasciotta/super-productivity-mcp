@@ -33,8 +33,18 @@ async function readToken(): Promise<string> {
   return token;
 }
 
+export interface RestOptions {
+  /** What to tell the caller when the app does not know the route: which build has it. */
+  unknownRoute?: string;
+}
+
 /** One request to the app. Returns the `data` of its answer; throws with a message fit for a tool error. */
-export async function restRequest<T>(method: 'GET' | 'POST' | 'PATCH', route: string, body?: unknown): Promise<T> {
+export async function restRequest<T>(
+  method: 'GET' | 'POST' | 'PATCH',
+  route: string,
+  body?: unknown,
+  options: RestOptions = {},
+): Promise<T> {
   const token = await readToken();
   const url = baseUrl() + route;
   // A write that got no readable answer may still have been applied, so the caller must look before retrying.
@@ -80,8 +90,8 @@ export async function restRequest<T>(method: 'GET' | 'POST' | 'PATCH', route: st
   const { code, message } = parsed?.error ?? {};
   if (status === 404 && code === 'NOT_FOUND') {
     throw new Error(
-      `This build of the app has no ${method} ${route} route (project folders need Super Productivity Fork ` +
-        'v20.3.2-12 or later).',
+      `This build of the app has no ${method} ${route} route` +
+        (options.unknownRoute ? ` (${options.unknownRoute}).` : '.'),
     );
   }
   const detail = message || code || 'no message';
