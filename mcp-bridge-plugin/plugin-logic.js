@@ -247,7 +247,14 @@
     });
 
     socket.on("tags:delete", function (data, callback) {
-      api.deleteTag(data.tagId)
+      // A host with no PluginAPI.deleteTag would throw here and leave the call unanswered
+      // (the server then times out after 10 s), so answer at once and call it inside the chain.
+      if (typeof api.deleteTag !== "function") {
+        callback({ error: "This build of Super Productivity Fork has no PluginAPI.deleteTag; install a newer build." });
+        return;
+      }
+      Promise.resolve()
+        .then(function () { return api.deleteTag(data.tagId); })
         .then(function () { callback({ success: true }); })
         .catch(function (err) { callback({ error: err.message || String(err) }); });
     });

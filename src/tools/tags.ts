@@ -7,7 +7,7 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
     "list_tags",
     {
       description:
-        "Lists all tags in Super Productivity. Returns count and array of tag objects. Each tag shows isHighlight (true when its tasks are colored and kept by the fork's Priorities only filter, false otherwise).",
+        "Lists all tags in Super Productivity. Returns count and array of tag objects. Each tag shows isHighlight (true when its tasks are colored and kept by the fork's Priorities only filter, false otherwise) and isHiddenFromMenu (true when the tag is left out of the sidebar's Tags list, false otherwise).",
       inputSchema: {},
     },
     async () => {
@@ -20,8 +20,12 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
               text: JSON.stringify(
                 {
                   count: tags.length,
-                  // isHighlight is absent on a tag that never had the switch; show it as false.
-                  tags: tags.map((tag) => ({ ...tag, isHighlight: !!tag.isHighlight })),
+                  // isHighlight and isHiddenFromMenu are absent on a tag that never had the switch; show them as false.
+                  tags: tags.map((tag) => ({
+                    ...tag,
+                    isHighlight: !!tag.isHighlight,
+                    isHiddenFromMenu: !!tag.isHiddenFromMenu,
+                  })),
                 },
                 null,
                 2
@@ -106,7 +110,7 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
     "update_tag",
     {
       description:
-        "Updates an existing tag's title, color, icon, highlight switch (isHighlight), step after a study session (workflowSteps) or task order (taskIds). To set the switch and confirm it took, use sp.py set_tag_highlight, which reads it back; to reorder Today, sp.py set_today_order.",
+        "Updates an existing tag's title, color, icon, highlight switch (isHighlight), sidebar visibility (isHiddenFromMenu), step after a study session (workflowSteps) or task order (taskIds). To set a switch and confirm it took, use sp.py set_tag_highlight or sp.py set_tag_hidden, which read it back; to reorder Today, sp.py set_today_order.",
       inputSchema: {
         tagId: z.string().describe("Tag ID to update"),
         title: z.string().optional().describe("New tag title"),
@@ -116,6 +120,10 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
           .boolean()
           .optional()
           .describe("Fork: true to color this tag's tasks and keep them in the Priorities only filter, false to turn it off"),
+        isHiddenFromMenu: z
+          .boolean()
+          .optional()
+          .describe("Fork: true to leave this tag out of the sidebar's Tags list, false to show it again. The tag stays on its tasks, in pickers and on boards."),
         workflowSteps: z
           .array(
             z.object({
@@ -171,7 +179,8 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
   server.registerTool(
     "delete_tag",
     {
-      description: "⚠️ Permanently deletes a tag. Tasks using this tag will have the tag reference removed.",
+      description:
+        "⚠️ Permanently deletes a tag, with no confirmation, as the sidebar's Delete tag does after its dialog: it leaves every task (live and archived), and a task left with no project, no tag and no parent is deleted with its subtasks. System tags (TODAY, EM_URGENT, EM_IMPORTANT, KANBAN_IN_PROGRESS) and unknown ids are refused. Needs the bridge plugin 1.0.19 and a build of the fork that has PluginAPI.deleteTag. To see what a delete touched, use sp.py delete_tag, which answers the task ids.",
       inputSchema: {
         tagId: z.string().describe("Tag ID to delete"),
       },
