@@ -79,11 +79,12 @@ export function setupMoveTools(server: McpServer) {
     'move_section',
     {
       description:
-        "Moves a section of a project under another section, or to the top level, as dragging its header or the section menu's " +
-        '"Move to…" does. parentSectionId is the new parent section (full id), or null for the top level. afterSectionId picks ' +
+        "Moves a section of a project or of Today under another section of the same list, or to the top level, as dragging " +
+        'its header does. parentSectionId is the new parent section (full id), or null for the top level. afterSectionId picks ' +
         'the place among the new siblings: a sibling\'s id puts it right after that sibling, null puts it first, and leaving it ' +
         "out puts it last. Its sub-sections and tasks go with it. Refused, with nothing changed (HTTP 409): a section moved into " +
-        "itself or one of its sub-sections, a Today section, a parent that is not in the same project, an afterSectionId that is " +
+        "itself or one of its sub-sections, a parent in another list (another project, or Today for a project's section and " +
+        'the other way round), a section of a tag other than Today, an afterSectionId that is ' +
         "not one of the new siblings. An unknown section, parent or afterSectionId is answered with 404. A section already in " +
         'that place is answered with moved: false. Returns { moved, section, siblingIds } read from the app after the move. ' +
         "Goes through the app's local REST API, so the app must be running.",

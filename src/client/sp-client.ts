@@ -11,7 +11,7 @@ export interface SpSection {
   contextId: string;
   contextType: "PROJECT" | "TAG";
   title: string;
-  /** The parent the app shows (null = top level, always null in Today). SP fork sub-sections. */
+  /** The parent the app shows (null = top level). SP fork sub-sections, in projects and in Today. */
   parentSectionId?: string | null;
   isExpanded: boolean;
   taskIds: string[];

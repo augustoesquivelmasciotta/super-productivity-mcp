@@ -66,7 +66,7 @@ export function setupSectionTools(server: McpServer, client: SuperProductivityCl
     'list_sections',
     {
       description:
-        "Lists sections (the named groups of a project's task list, and of Today) in the order SP shows them. Each has id, contextId, contextType (PROJECT, or TAG for Today), title, parentSectionId (the section it sits inside, as the app shows it; null = top level, always null in Today), isExpanded and taskIds (the section's own tasks, in its stored order; a sub-section's tasks are listed under the sub-section, not its parent). Give contextId for one project or for Today; without it, every section.",
+        "Lists sections (the named groups of a project's task list, and of Today) in the order SP shows them. Each has id, contextId, contextType (PROJECT, or TAG for Today), title, parentSectionId (the section it sits inside, as the app shows it; null = top level), isExpanded and taskIds (the section's own tasks, in its stored order; a sub-section's tasks are listed under the sub-section, not its parent). Give contextId for one project or for Today; without it, every section.",
       inputSchema: {
         contextId: z
           .string()
@@ -95,7 +95,7 @@ export function setupSectionTools(server: McpServer, client: SuperProductivityCl
     'create_section',
     {
       description:
-        "Adds a section at the end of a project's sections (or of Today's), expanded and empty, as Add section does in the work view. With parentSectionId it is a sub-section inside that section (projects only), placed after the parent's last sub-section, as Add sub-section does. Sections exist only for projects and for Today. Returns sectionId and the new section.",
+        "Adds a section at the end of a project's sections (or of Today's), expanded and empty, as Add section does in the work view. With parentSectionId it is a sub-section inside that section (in a project or in Today), placed after the parent's last sub-section, as Add sub-section does. Sections exist only for projects and for Today. Returns sectionId and the new section.",
       inputSchema: {
         title: z
           .string()
@@ -111,7 +111,7 @@ export function setupSectionTools(server: McpServer, client: SuperProductivityCl
           .string()
           .optional()
           .describe(
-            'The section (full id, from list_sections) to create this one inside, as a sub-section. Projects only; it must be a section of the same project. Omit for a top-level section',
+            'The section (full id, from list_sections) to create this one inside, as a sub-section. It must be a section of the same list (the same project, or Today). Omit for a top-level section',
           ),
       },
     },
