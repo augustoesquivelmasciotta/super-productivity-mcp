@@ -173,6 +173,11 @@ export class SuperProductivityClient {
     await this.client.delete(`/api/tags/${tagId}`);
   }
 
+  async setTaskMoment(taskIds: string[], momentId: string | null): Promise<{ changedTaskIds: string[] }> {
+    const response = await this.client.post("/api/tasks/moment", { taskIds, momentId });
+    return response.data;
+  }
+
   async notify(config: any): Promise<void> {
     await this.client.post("/api/ui/notify", config);
   }

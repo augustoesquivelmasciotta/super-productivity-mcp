@@ -85,6 +85,8 @@ A task’s attachments and document chips (`list_task_attachments`, `unlink_doc_
 
 `move_section {sectionId, parentSectionId, afterSectionId?}` does what dragging a section header does, in a project or in Today, and goes through the same local REST API (`POST /sections/:id/move`), so the app must be running. `parentSectionId` is the new parent section, or `null` for the top level; `afterSectionId` is a sibling to sit right after, `null` to go first, and left out to go last. The sub-sections and tasks go with it. What the app refuses is refused here with nothing changed (a section into itself or one of its sub-sections, a parent from another list (another project, or Today for a project’s section and the other way round), an anchor that is not a new sibling: HTTP 409; an unknown section, parent or anchor: 404); a section already in that place answers `moved: false`. It needs a Super Productivity Fork build with the section-drag-nesting feature.
 
+Moments of the day (fork feature `day-view-meta-category`): `list_tags` shows `isMoment` on every tag (false when absent), and `create_tag` and `update_tag` take `isMoment` to make a tag a moment or an ordinary tag again. `set_task_moment {taskIds, momentId}` gives tasks a moment, replaces it, or removes it (`momentId: null`) in one change, as the app’s Moment menu does; it answers `changedTaskIds`, the ids that actually changed (a task already in that moment is left alone). The app refuses, with nothing changed, an empty list, an unknown task, or an id that is not a moment. It goes through the bridge plugin (`PluginAPI.setTaskMoment`), so it needs the plugin 1.0.20 and a fork build with the feature; on an older build it answers at once with an error naming the missing method.
+
 ## npm scripts
 
 | Script | Purpose |
@@ -93,6 +95,7 @@ A task’s attachments and document chips (`list_task_attachments`, `unlink_doc_
 | `npm start` | Run MCP server (`node dist/index.js start`) |
 | `npm run dev` | Watch mode server reload (`tsx watch … start`) |
 | `npm run connect` | CLI: attach socket client (see [docs/MCP_SERVER.md](docs/MCP_SERVER.md)) |
+| `npm run test:moments` | Unit tests of the moment tools and of the plugin's `tasks:setMoment` handler (fakes, no app) |
 | `npm run cli:projects` / `cli:tasks` / `cli:tags` | CLI: dump lists (server + plugin must be up) |
 | `npm run cli -- --help` | List all CLI subcommands |
 | `npm run docker:build` / `docker:run` | Build and run the container image |

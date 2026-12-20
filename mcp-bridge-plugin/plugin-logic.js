@@ -43,7 +43,7 @@
       );
       // Heartbeat: emit version stamp on connect. Server logs this so we can
       // always tell which plugin code is actually running. Cheap; do not remove.
-      socket.emit("event:debug:startup", { version: "1.0.19", socketId: socket.id });
+      socket.emit("event:debug:startup", { version: "1.0.20", socketId: socket.id });
     });
 
     socket.on("disconnect", function (reason, details) {
@@ -256,6 +256,18 @@
       Promise.resolve()
         .then(function () { return api.deleteTag(data.tagId); })
         .then(function () { callback({ success: true }); })
+        .catch(function (err) { callback({ error: err.message || String(err) }); });
+    });
+
+    socket.on("tasks:setMoment", function (data, callback) {
+      // Same guard as tags:delete: a host with no PluginAPI.setTaskMoment answers at once instead of timing out.
+      if (typeof api.setTaskMoment !== "function") {
+        callback({ error: "This build of Super Productivity Fork has no PluginAPI.setTaskMoment; install a newer build." });
+        return;
+      }
+      Promise.resolve()
+        .then(function () { return api.setTaskMoment(data.taskIds, data.momentId === undefined ? null : data.momentId); })
+        .then(function (changedTaskIds) { callback({ success: true, changedTaskIds: changedTaskIds }); })
         .catch(function (err) { callback({ error: err.message || String(err) }); });
     });
 

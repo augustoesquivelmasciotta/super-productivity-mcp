@@ -7,7 +7,7 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
     "list_tags",
     {
       description:
-        "Lists all tags in Super Productivity. Returns count and array of tag objects. Each tag shows isHighlight (true when its tasks are colored and kept by the fork's Priorities only filter, false otherwise) and isHiddenFromMenu (true when the tag is left out of the sidebar's Tags list, false otherwise).",
+        "Lists all tags in Super Productivity. Returns count and array of tag objects. Each tag shows isHighlight (true when its tasks are colored and kept by the fork's Priorities only filter, false otherwise) and isHiddenFromMenu (true when the tag is left out of the sidebar's Tags list, false otherwise) and isMoment (true when the tag is one of the fork's day moments, false otherwise).",
       inputSchema: {},
     },
     async () => {
@@ -20,11 +20,12 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
               text: JSON.stringify(
                 {
                   count: tags.length,
-                  // isHighlight and isHiddenFromMenu are absent on a tag that never had the switch; show them as false.
+                  // isHighlight, isHiddenFromMenu and isMoment are absent on a tag that never had the switch; show them as false.
                   tags: tags.map((tag) => ({
                     ...tag,
                     isHighlight: !!tag.isHighlight,
                     isHiddenFromMenu: !!tag.isHiddenFromMenu,
+                    isMoment: !!tag.isMoment,
                   })),
                 },
                 null,
@@ -50,7 +51,8 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
   server.registerTool(
     "create_tag",
     {
-      description: "Creates a new tag for organizing and filtering tasks.",
+      description:
+        "Creates a new tag for organizing and filtering tasks. With isMoment: true the tag is a moment of the day, as the app's New moment does (needs a build of the fork with the day-view-meta-category feature).",
       inputSchema: {
         title: z.string().describe("Tag title/name"),
         color: z.string().optional().describe("Tag color as hex code (e.g., '#ff5722')"),
@@ -59,6 +61,10 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
           .boolean()
           .optional()
           .describe("Fork: true to color this tag's tasks and keep them in the Priorities only filter"),
+        isMoment: z
+          .boolean()
+          .optional()
+          .describe("Fork: true to create the tag as a moment of the day (a task has at most one; the Moments place lists it, not the Tags list)"),
         workflowSteps: z
           .array(
             z.object({
@@ -110,7 +116,7 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
     "update_tag",
     {
       description:
-        "Updates an existing tag's title, color, icon, highlight switch (isHighlight), sidebar visibility (isHiddenFromMenu), step after a study session (workflowSteps) or task order (taskIds). To set a switch and confirm it took, use sp.py set_tag_highlight or sp.py set_tag_hidden, which read it back; to reorder Today, sp.py set_today_order.",
+        "Updates an existing tag's title, color, icon, highlight switch (isHighlight), sidebar visibility (isHiddenFromMenu), moment mark (isMoment), step after a study session (workflowSteps) or task order (taskIds). To set a switch and confirm it took, use sp.py set_tag_highlight, sp.py set_tag_hidden or sp.py set_tag_moment, which read it back; to reorder Today, sp.py set_today_order.",
       inputSchema: {
         tagId: z.string().describe("Tag ID to update"),
         title: z.string().optional().describe("New tag title"),
@@ -124,6 +130,10 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
           .boolean()
           .optional()
           .describe("Fork: true to leave this tag out of the sidebar's Tags list, false to show it again. The tag stays on its tasks, in pickers and on boards."),
+        isMoment: z
+          .boolean()
+          .optional()
+          .describe("Fork: true to make this tag a moment of the day, false to make it an ordinary tag again. The tag stays on its tasks."),
         workflowSteps: z
           .array(
             z.object({
@@ -196,6 +206,54 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
                 success: true,
                 message: "Tag deleted",
               }),
+            },
+          ],
+        };
+      } catch (error: unknown) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Error: ${error instanceof Error ? error.message : String(error)}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  server.registerTool(
+    "set_task_moment",
+    {
+      description:
+        "Fork: gives tasks a moment of the day, replaces it, or removes it, as the app's Moment menu does, in ONE change. momentId is the id of a tag marked isMoment (see list_tags); null removes the tasks' moment. A task keeps its other tags; a task already in that moment is left alone. Returns the ids that changed (changedTaskIds). Refused, with nothing changed: an empty list, an unknown task, an id that is not a moment. Needs the bridge plugin 1.0.20 and a build of the fork with the day-view-meta-category feature (PluginAPI.setTaskMoment). To set it and confirm it took, use sp.py set_task_moment, which reads the tasks back.",
+      inputSchema: {
+        taskIds: z.array(z.string().min(1)).min(1).describe("The tasks to change (full ids)"),
+        momentId: z
+          .string()
+          .min(1)
+          .nullable()
+          .describe("The moment tag to give them (full id of a tag with isMoment true), or null to remove their moment"),
+      },
+    },
+    async ({ taskIds, momentId }) => {
+      try {
+        const answer = await client.setTaskMoment(taskIds, momentId);
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                {
+                  success: true,
+                  taskIds,
+                  momentId,
+                  changedTaskIds: answer?.changedTaskIds ?? [],
+                },
+                null,
+                2
+              ),
             },
           ],
         };
