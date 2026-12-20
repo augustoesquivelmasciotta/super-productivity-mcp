@@ -43,7 +43,7 @@
       );
       // Heartbeat: emit version stamp on connect. Server logs this so we can
       // always tell which plugin code is actually running. Cheap; do not remove.
-      socket.emit("event:debug:startup", { version: "1.0.18", socketId: socket.id });
+      socket.emit("event:debug:startup", { version: "1.0.19", socketId: socket.id });
     });
 
     socket.on("disconnect", function (reason, details) {
