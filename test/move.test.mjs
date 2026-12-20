@@ -19,6 +19,14 @@ function route(method, url, body) {
   const reply = (status, data) => ({ status, body: { ok: true, data } });
   const refuse = (status, code, message) => ({ status, body: { ok: false, error: { code, message } } });
   if (oldBuild) return refuse(404, 'NOT_FOUND', 'Route not found');
+  const sectionMove = method === 'POST' && url.match(/^\/sections\/([^/]+)\/move$/);
+  if (sectionMove) {
+    const sectionId = decodeURIComponent(sectionMove[1]);
+    if (sectionId === 'nobody') return refuse(404, 'SECTION_NOT_FOUND', 'Section nobody not found.');
+    if (body.parentSectionId === sectionId) return refuse(409, 'INVALID_STATE', 'A section cannot go inside itself.');
+    if (body.parentSectionId === 'same') return reply(200, { moved: false, section: { id: sectionId }, siblingIds: [sectionId] });
+    return reply(200, { moved: true, section: { id: sectionId, parentSectionId: body.parentSectionId }, siblingIds: [sectionId] });
+  }
   const move = method === 'POST' && url.match(/^\/tasks\/([^/]+)\/move$/);
   if (!move) return refuse(404, 'NOT_FOUND', 'Route not found');
   const taskId = decodeURIComponent(move[1]);
@@ -78,7 +86,7 @@ after(async () => {
 describe('move_task_to_location', () => {
   it('registers the tool', async () => {
     const names = (await client.listTools()).tools.map((t) => t.name);
-    assert.deepEqual(names, ['move_task_to_location']);
+    assert.deepEqual(names, ['move_task_to_location', 'move_section']);
   });
 
   it('moves to the top of a project: one POST with the project only', async () => {
@@ -149,6 +157,57 @@ describe('move_task_to_location', () => {
   it('refuses an empty id before sending anything', async () => {
     const r = await call('move_task_to_location', { taskId: '', projectId: 'p2' });
     assert.equal(r.isError, true);
+    assert.equal(hits.length, 0);
+  });
+});
+
+describe('move_section', () => {
+  it('moves a section inside another: one POST with the parent and the anchor', async () => {
+    const r = await call('move_section', { sectionId: 's1', parentSectionId: 's2', afterSectionId: 's3' });
+    assert.equal(r.isError, false);
+    assert.equal(r.json.moved, true);
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].method, 'POST');
+    assert.equal(hits[0].url, '/sections/s1/move');
+    assert.equal(hits[0].auth, `Bearer ${TOKEN}`);
+    assert.deepEqual(hits[0].body, { parentSectionId: 's2', afterSectionId: 's3' });
+  });
+
+  it('takes a null parent as the top level and a null anchor as first', async () => {
+    await call('move_section', { sectionId: 's1', parentSectionId: null, afterSectionId: null });
+    assert.deepEqual(hits[0].body, { parentSectionId: null, afterSectionId: null });
+  });
+
+  it('leaves the anchor out of the body when it is not given (last)', async () => {
+    await call('move_section', { sectionId: 's1', parentSectionId: 's2' });
+    assert.deepEqual(hits[0].body, { parentSectionId: 's2' });
+  });
+
+  it('escapes the id in the route and answers moved: false word for word', async () => {
+    const r = await call('move_section', { sectionId: 'a/b c', parentSectionId: 'same' });
+    assert.equal(hits[0].url, '/sections/a%2Fb%20c/move');
+    assert.equal(r.json.moved, false);
+  });
+
+  it("surfaces the app's refusals word for word", async () => {
+    const itself = await call('move_section', { sectionId: 's1', parentSectionId: 's1' });
+    assert.equal(itself.text, 'Error: The app answered HTTP 409: A section cannot go inside itself.');
+    const nobody = await call('move_section', { sectionId: 'nobody', parentSectionId: null });
+    assert.equal(nobody.text, 'Error: The app answered HTTP 404: Section nobody not found.');
+  });
+
+  it('says the installed build lacks the route when the app does not know it', async () => {
+    oldBuild = true;
+    const r = await call('move_section', { sectionId: 's1', parentSectionId: null });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /move_section needs a Super Productivity Fork build with the section-drag-nesting feature/);
+  });
+
+  it('requires a parent (null for the top level) and refuses an empty id before sending anything', async () => {
+    for (const args of [{ sectionId: 's1' }, { sectionId: '', parentSectionId: null }]) {
+      const r = await call('move_section', args);
+      assert.equal(r.isError, true, JSON.stringify(args));
+    }
     assert.equal(hits.length, 0);
   });
 });

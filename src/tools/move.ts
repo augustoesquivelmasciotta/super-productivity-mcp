@@ -15,6 +15,14 @@ interface MoveAnswer {
   sectionId: string | null;
 }
 
+interface MoveSectionAnswer {
+  moved: boolean;
+  section: object;
+  siblingIds: string[];
+}
+
+const SECTION_BUILD_HINT = { unknownRoute: 'move_section needs a Super Productivity Fork build with the section-drag-nesting feature' };
+
 const BUILD_HINT = { unknownRoute: 'move_task_to_location needs a Super Productivity Fork build with the move-to-project-menu feature' };
 
 const ok = (payload: object) => ({
@@ -59,6 +67,44 @@ export function setupMoveTools(server: McpServer) {
           `/tasks/${encodeURIComponent(taskId)}/move`,
           { ...(projectId !== undefined && { projectId }), ...(sectionId !== undefined && { sectionId }), ...(parentTaskId !== undefined && { parentTaskId }) },
           BUILD_HINT,
+        );
+        return ok({ ...done });
+      } catch (error: unknown) {
+        return fail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'move_section',
+    {
+      description:
+        "Moves a section of a project under another section, or to the top level, as dragging its header or the section menu's " +
+        '"Move to…" does. parentSectionId is the new parent section (full id), or null for the top level. afterSectionId picks ' +
+        'the place among the new siblings: a sibling\'s id puts it right after that sibling, null puts it first, and leaving it ' +
+        "out puts it last. Its sub-sections and tasks go with it. Refused, with nothing changed (HTTP 409): a section moved into " +
+        "itself or one of its sub-sections, a Today section, a parent that is not in the same project, an afterSectionId that is " +
+        "not one of the new siblings. An unknown section, parent or afterSectionId is answered with 404. A section already in " +
+        'that place is answered with moved: false. Returns { moved, section, siblingIds } read from the app after the move. ' +
+        "Goes through the app's local REST API, so the app must be running.",
+      inputSchema: {
+        sectionId: z.string().min(1).describe('The section to move (full id, from list_sections)'),
+        parentSectionId: z.string().min(1).nullable().describe('The new parent section (full id), or null for the top level'),
+        afterSectionId: z
+          .string()
+          .min(1)
+          .nullable()
+          .optional()
+          .describe('A sibling in the new place to sit right after (full id); null to go first; omit to go last'),
+      },
+    },
+    async ({ sectionId, parentSectionId, afterSectionId }) => {
+      try {
+        const done = await restRequest<MoveSectionAnswer>(
+          'POST',
+          `/sections/${encodeURIComponent(sectionId)}/move`,
+          { parentSectionId, ...(afterSectionId !== undefined && { afterSectionId }) },
+          SECTION_BUILD_HINT,
         );
         return ok({ ...done });
       } catch (error: unknown) {
