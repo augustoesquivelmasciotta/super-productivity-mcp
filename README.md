@@ -87,6 +87,8 @@ A task’s attachments and document chips (`list_task_attachments`, `unlink_doc_
 
 Moments of the day (fork feature `day-view-meta-category`): `list_tags` shows `isMoment` on every tag (false when absent), and `create_tag` and `update_tag` take `isMoment` to make a tag a moment or an ordinary tag again. `set_task_moment {taskIds, momentId}` gives tasks a moment, replaces it, or removes it (`momentId: null`) in one change, as the app’s Moment menu does; it answers `changedTaskIds`, the ids that actually changed (a task already in that moment is left alone). The app refuses, with nothing changed, an empty list, an unknown task, or an id that is not a moment. It goes through the bridge plugin (`PluginAPI.setTaskMoment`), so it needs the plugin 1.0.20 and a fork build with the feature; on an older build it answers at once with an error naming the missing method.
 
+Moment cards (fork feature `day-view-meta-category-b2`): `set_task_moment` also takes `cardId` (a card of that moment on the tasks’ day; `default` is always valid) or `newCard: true` (the tasks go together into a new card), never both and never with `momentId: null`; the tasks must all be on one day, and the app refuses a card the moment does not have on that day. `moment_card {action, momentId, day, cardId?, sectionId?, afterTaskId?}` places (`action: "place"`, answers the new `cardId`; at the top of the unfiled rows, of the Today divider `sectionId`, or right after `afterTaskId`), folds, unfolds or removes (`remove` is refused for a card that holds tasks) a card on a day (`YYYY-MM-DD`), one change each. Both go through the bridge plugin (`PluginAPI.setTaskMoment` with options, `PluginAPI.momentCard`), so they need the plugin 1.0.21 and a fork build with the feature; on an older build they answer at once with an error naming the missing method. The new card’s id of `newCard` is read back as `momentCardId` on the tasks (`list_tasks`).
+
 ## npm scripts
 
 | Script | Purpose |
@@ -95,7 +97,7 @@ Moments of the day (fork feature `day-view-meta-category`): `list_tags` shows `i
 | `npm start` | Run MCP server (`node dist/index.js start`) |
 | `npm run dev` | Watch mode server reload (`tsx watch … start`) |
 | `npm run connect` | CLI: attach socket client (see [docs/MCP_SERVER.md](docs/MCP_SERVER.md)) |
-| `npm run test:moments` | Unit tests of the moment tools and of the plugin's `tasks:setMoment` handler (fakes, no app) |
+| `npm run test:moments` | Unit tests of the moment tools and of the plugin's `tasks:setMoment` and `moments:card` handlers (fakes, no app) |
 | `npm run cli:projects` / `cli:tasks` / `cli:tags` | CLI: dump lists (server + plugin must be up) |
 | `npm run cli -- --help` | List all CLI subcommands |
 | `npm run docker:build` / `docker:run` | Build and run the container image |

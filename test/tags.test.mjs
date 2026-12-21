@@ -17,10 +17,15 @@ const fakeClient = {
   updateTag: async (tagId, updates) => {
     calls.push(['updateTag', tagId, updates]);
   },
-  setTaskMoment: async (taskIds, momentId) => {
-    calls.push(['setTaskMoment', taskIds, momentId]);
+  setTaskMoment: async (taskIds, momentId, options) => {
+    calls.push(options === undefined ? ['setTaskMoment', taskIds, momentId] : ['setTaskMoment', taskIds, momentId, options]);
     if (replies.setTaskMomentError) throw new Error(replies.setTaskMomentError);
     return replies.setTaskMoment;
+  },
+  momentCard: async (options) => {
+    calls.push(['momentCard', options]);
+    if (replies.momentCardError) throw new Error(replies.momentCardError);
+    return replies.momentCard;
   },
 };
 
@@ -28,7 +33,7 @@ const text = (result) => result.content[0].text;
 
 beforeEach(async () => {
   calls = [];
-  replies = { getTags: [], setTaskMoment: { success: true, changedTaskIds: [] } };
+  replies = { getTags: [], setTaskMoment: { success: true, changedTaskIds: [] }, momentCard: { success: true } };
   const server = new McpServer({ name: 'test', version: '0.0.0' });
   setupTagTools(server, fakeClient);
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -98,5 +103,76 @@ describe('set_task_moment', () => {
     const result = await client.callTool({ name: 'set_task_moment', arguments: { taskIds: ['x'], momentId: 'm1' } });
     assert.equal(result.isError, true);
     assert.match(text(result), /no PluginAPI\.setTaskMoment/);
+  });
+});
+
+describe('set_task_moment with a card', () => {
+  it('passes cardId through and shows it in the answer', async () => {
+    replies.setTaskMoment = { success: true, changedTaskIds: ['x'] };
+    const result = await client.callTool({ name: 'set_task_moment', arguments: { taskIds: ['x'], momentId: 'm1', cardId: 'c1' } });
+    assert.ok(!result.isError);
+    assert.deepEqual(calls, [['setTaskMoment', ['x'], 'm1', { cardId: 'c1' }]]);
+    assert.deepEqual(JSON.parse(text(result)), { success: true, taskIds: ['x'], momentId: 'm1', cardId: 'c1', changedTaskIds: ['x'] });
+  });
+
+  it('passes newCard through', async () => {
+    await client.callTool({ name: 'set_task_moment', arguments: { taskIds: ['x', 'y'], momentId: 'm1', newCard: true } });
+    assert.deepEqual(calls, [['setTaskMoment', ['x', 'y'], 'm1', { newCard: true }]]);
+  });
+
+  it('calls the client with no options when no card is asked for (the B1 call)', async () => {
+    await client.callTool({ name: 'set_task_moment', arguments: { taskIds: ['x'], momentId: 'm1' } });
+    assert.deepEqual(calls, [['setTaskMoment', ['x'], 'm1']]);
+  });
+
+  it('turns the refusal of a card into a tool error', async () => {
+    replies.setTaskMomentError = 'Card nope not found for moment m1 on 2026-12-21';
+    const result = await client.callTool({ name: 'set_task_moment', arguments: { taskIds: ['x'], momentId: 'm1', cardId: 'nope' } });
+    assert.equal(result.isError, true);
+    assert.match(text(result), /Card nope not found/);
+  });
+});
+
+describe('moment_card', () => {
+  const day = '2026-12-21';
+
+  it('places a card with its section and task and shows the new card id', async () => {
+    replies.momentCard = { cardId: 'new1' };
+    const result = await client.callTool({
+      name: 'moment_card',
+      arguments: { action: 'place', momentId: 'm1', day, sectionId: 's1', afterTaskId: 't1' },
+    });
+    assert.ok(!result.isError);
+    assert.deepEqual(calls, [['momentCard', { action: 'place', momentId: 'm1', day, sectionId: 's1', afterTaskId: 't1' }]]);
+    assert.deepEqual(JSON.parse(text(result)), { success: true, action: 'place', momentId: 'm1', day, cardId: 'new1' });
+  });
+
+  it('folds, unfolds and removes a card by its id', async () => {
+    for (const action of ['fold', 'unfold', 'remove']) {
+      const result = await client.callTool({ name: 'moment_card', arguments: { action, momentId: 'm1', day, cardId: 'c1' } });
+      assert.ok(!result.isError);
+      assert.deepEqual(JSON.parse(text(result)), { success: true, action, momentId: 'm1', day, cardId: 'c1' });
+    }
+    assert.deepEqual(calls.map((c) => c[1].action), ['fold', 'unfold', 'remove']);
+  });
+
+  it('refuses a bad action or a bad day before calling the client', async () => {
+    for (const args of [
+      { action: 'delete', momentId: 'm1', day, cardId: 'c1' },
+      { action: 'fold', momentId: 'm1', day: '21-12-2026', cardId: 'c1' },
+      { action: 'fold', day, cardId: 'c1' },
+      { action: 'fold', momentId: '', day, cardId: 'c1' },
+    ]) {
+      const result = await client.callTool({ name: 'moment_card', arguments: args }).catch((e) => ({ isError: true, thrown: e }));
+      assert.ok(result.isError);
+    }
+    assert.deepEqual(calls, []);
+  });
+
+  it('turns an error of the app into a tool error', async () => {
+    replies.momentCardError = 'Card c1 holds tasks: move them to another card first';
+    const result = await client.callTool({ name: 'moment_card', arguments: { action: 'remove', momentId: 'm1', day, cardId: 'c1' } });
+    assert.equal(result.isError, true);
+    assert.match(text(result), /holds tasks/);
   });
 });

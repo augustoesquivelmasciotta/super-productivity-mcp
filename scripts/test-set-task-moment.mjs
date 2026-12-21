@@ -46,19 +46,26 @@ const loadPlugin = (api) => {
 
 const base = { registerHook() {}, onUnload() {} };
 
-// Version 1.0.20: the manifest, the startup stamp (plugin-logic.js and the bundled plugin.js) agree.
-assert.equal(manifest.version, '1.0.20');
+// Version 1.0.21: the manifest, the startup stamp (plugin-logic.js and the bundled plugin.js) agree.
+assert.equal(manifest.version, '1.0.21');
 const stamp = (src) => /event:debug:startup", \{ version: "([\d.]+)"/.exec(src)?.[1];
 assert.equal(stamp(pluginSource), manifest.version, 'startup stamp in plugin-logic.js');
 assert.equal(stamp(bundled), manifest.version, 'startup stamp in plugin.js (run npm run plugin:zip)');
 assert.ok(bundled.includes('tasks:setMoment'), 'plugin.js is stale: run npm run plugin:zip');
+assert.ok(bundled.includes('moments:card'), 'plugin.js is stale: run npm run plugin:zip');
 
 // A host with the method.
 const seen = [];
+const cardCalls = [];
 const withApi = loadPlugin({
   ...base,
-  setTaskMoment: async (taskIds, momentId) => {
-    seen.push([plain(taskIds), momentId]);
+  momentCard: async (options) => {
+    cardCalls.push(plain(options));
+    if (options.action === 'remove') throw new Error('Card c1 holds tasks');
+    return options.action === 'place' ? { cardId: 'new1' } : {};
+  },
+  setTaskMoment: async (taskIds, momentId, options) => {
+    seen.push(options === undefined ? [plain(taskIds), momentId] : [plain(taskIds), momentId, plain(options)]);
     if (!taskIds.length) throw new Error('No tasks given');
     if (momentId === 'plain-tag') throw new Error('Not a moment');
     return taskIds.filter((id) => id !== 'already');
@@ -79,9 +86,34 @@ assert.deepEqual(seen, [[['a', 'already'], 'm1'], [['a'], null], [['a'], null]])
 assert.deepEqual(await withApi.ask('tasks:setMoment', { taskIds: [], momentId: 'm1' }), { error: 'No tasks given' });
 assert.deepEqual(await withApi.ask('tasks:setMoment', { taskIds: ['a'], momentId: 'plain-tag' }), { error: 'Not a moment' });
 
+// With a card: the options reach the app as the third argument; without one the call keeps its two arguments.
+await withApi.ask('tasks:setMoment', { taskIds: ['b'], momentId: 'm1', cardId: 'c1' });
+await withApi.ask('tasks:setMoment', { taskIds: ['b'], momentId: 'm1', newCard: true });
+assert.deepEqual(seen.slice(-2), [[['b'], 'm1', { cardId: 'c1' }], [['b'], 'm1', { newCard: true }]]);
+// What the app refuses of a card comes back as an error.
+assert.deepEqual(await withApi.ask('tasks:setMoment', { taskIds: [], momentId: 'm1', newCard: true }), { error: 'No tasks given' });
+
+// moments:card hands the request to PluginAPI.momentCard as it came and answers the new card's id for place.
+assert.deepEqual(await withApi.ask('moments:card', { action: 'place', momentId: 'm1', day: '2026-12-21', sectionId: 's1' }), {
+  success: true,
+  cardId: 'new1',
+});
+assert.deepEqual(await withApi.ask('moments:card', { action: 'fold', momentId: 'm1', day: '2026-12-21', cardId: 'c1' }), {
+  success: true,
+});
+assert.deepEqual(cardCalls, [
+  { action: 'place', momentId: 'm1', day: '2026-12-21', sectionId: 's1' },
+  { action: 'fold', momentId: 'm1', day: '2026-12-21', cardId: 'c1' },
+]);
+assert.deepEqual(await withApi.ask('moments:card', { action: 'remove', momentId: 'm1', day: '2026-12-21', cardId: 'c1' }), {
+  error: 'Card c1 holds tasks',
+});
+
 // A host without the method answers at once with a clear error.
 const without = loadPlugin(base);
 const answer = await without.ask('tasks:setMoment', { taskIds: ['a'], momentId: 'm1' });
 assert.match(answer.error, /no PluginAPI\.setTaskMoment/);
+const noCard = await without.ask('moments:card', { action: 'place', momentId: 'm1', day: '2026-12-21' });
+assert.match(noCard.error, /no PluginAPI\.momentCard/);
 
-console.log('set_task_moment plugin handler: ok');
+console.log('set_task_moment and moments:card plugin handlers: ok');

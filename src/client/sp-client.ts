@@ -5,6 +5,23 @@ export interface SPClientConfig {
   apiKey?: string;
 }
 
+/** The card part of set_task_moment (SP fork day-view-meta-category B2). */
+export interface SpSetTaskMomentOptions {
+  cardId?: string;
+  newCard?: boolean;
+}
+
+/** What moment_card takes (SP fork day-view-meta-category B2). */
+export interface SpMomentCardOptions {
+  action: "place" | "fold" | "unfold" | "remove";
+  momentId: string;
+  /** YYYY-MM-DD */
+  day: string;
+  cardId?: string;
+  sectionId?: string | null;
+  afterTaskId?: string | null;
+}
+
 /** A section as the SP fork's plugin API returns it (getSections). */
 export interface SpSection {
   id: string;
@@ -173,8 +190,17 @@ export class SuperProductivityClient {
     await this.client.delete(`/api/tags/${tagId}`);
   }
 
-  async setTaskMoment(taskIds: string[], momentId: string | null): Promise<{ changedTaskIds: string[] }> {
-    const response = await this.client.post("/api/tasks/moment", { taskIds, momentId });
+  async setTaskMoment(
+    taskIds: string[],
+    momentId: string | null,
+    options?: SpSetTaskMomentOptions
+  ): Promise<{ changedTaskIds: string[]; cardId?: string }> {
+    const response = await this.client.post("/api/tasks/moment", { taskIds, momentId, ...(options ?? {}) });
+    return response.data;
+  }
+
+  async momentCard(options: SpMomentCardOptions): Promise<{ cardId?: string }> {
+    const response = await this.client.post("/api/moment-cards", options);
     return response.data;
   }
 

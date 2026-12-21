@@ -1,6 +1,6 @@
 {
   "name": "mcp-bridge-plugin",
-  "version": "1.0.20",
+  "version": "1.0.21",
   "description": "Bridge between Super Productivity and MCP servers",
   "main": "dist/plugin.js",
   "scripts": {

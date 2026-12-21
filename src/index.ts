@@ -207,8 +207,23 @@ class SocketSuperProductivityClient {
       return this.emitWithAck("tags:delete", { tagId });
     }
 
-    async setTaskMoment(taskIds: string[], momentId: string | null): Promise<{ changedTaskIds: string[] }> {
-      return this.emitWithAck("tasks:setMoment", { taskIds, momentId });
+    async setTaskMoment(
+      taskIds: string[],
+      momentId: string | null,
+      options?: { cardId?: string; newCard?: boolean },
+    ): Promise<{ changedTaskIds: string[]; cardId?: string }> {
+      return this.emitWithAck("tasks:setMoment", { taskIds, momentId, ...(options ?? {}) });
+    }
+
+    async momentCard(options: {
+      action: "place" | "fold" | "unfold" | "remove";
+      momentId: string;
+      day: string;
+      cardId?: string;
+      sectionId?: string | null;
+      afterTaskId?: string | null;
+    }): Promise<{ cardId?: string }> {
+      return this.emitWithAck("moments:card", options);
     }
 
     async getCounters(): Promise<any[]> {

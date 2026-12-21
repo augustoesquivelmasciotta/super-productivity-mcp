@@ -50,7 +50,7 @@
       );
       // Heartbeat: emit version stamp on connect. Server logs this so we can
       // always tell which plugin code is actually running. Cheap; do not remove.
-      socket.emit("event:debug:startup", { version: "1.0.20", socketId: socket.id });
+      socket.emit("event:debug:startup", { version: "1.0.21", socketId: socket.id });
     });
 
     socket.on("disconnect", function (reason, details) {
@@ -273,8 +273,28 @@
         return;
       }
       Promise.resolve()
-        .then(function () { return api.setTaskMoment(data.taskIds, data.momentId === undefined ? null : data.momentId); })
+        .then(function () {
+          var momentId = data.momentId === undefined ? null : data.momentId;
+          // Without a card the call is B1's, with two arguments (an older host takes no third).
+          if (data.cardId === undefined && data.newCard === undefined) return api.setTaskMoment(data.taskIds, momentId);
+          var options = {};
+          if (data.cardId !== undefined) options.cardId = data.cardId;
+          if (data.newCard !== undefined) options.newCard = data.newCard;
+          return api.setTaskMoment(data.taskIds, momentId, options);
+        })
         .then(function (changedTaskIds) { callback({ success: true, changedTaskIds: changedTaskIds }); })
+        .catch(function (err) { callback({ error: err.message || String(err) }); });
+    });
+
+    socket.on("moments:card", function (data, callback) {
+      // Same guard: a host with no PluginAPI.momentCard answers at once instead of timing out.
+      if (typeof api.momentCard !== "function") {
+        callback({ error: "This build of Super Productivity Fork has no PluginAPI.momentCard; install a newer build." });
+        return;
+      }
+      Promise.resolve()
+        .then(function () { return api.momentCard(data); })
+        .then(function (result) { callback({ success: true, cardId: result && result.cardId }); })
         .catch(function (err) { callback({ error: err.message || String(err) }); });
     });
 
