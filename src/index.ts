@@ -211,6 +211,10 @@ class SocketSuperProductivityClient {
       return this.emitWithAck("tasks:setMoment", { taskIds, momentId });
     }
 
+    async setTaskDayAnchor(taskIds: string[], anchorId: string | null): Promise<{ changedTaskIds: string[] }> {
+      return this.emitWithAck("tasks:setDayAnchor", { taskIds, anchorId });
+    }
+
     async getCounters(): Promise<any[]> {
       return this.emitWithAck("counters:get");
     }

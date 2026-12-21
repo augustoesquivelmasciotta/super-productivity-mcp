@@ -178,6 +178,11 @@ export class SuperProductivityClient {
     return response.data;
   }
 
+  async setTaskDayAnchor(taskIds: string[], anchorId: string | null): Promise<{ changedTaskIds: string[] }> {
+    const response = await this.client.post("/api/tasks/day-anchor", { taskIds, anchorId });
+    return response.data;
+  }
+
   async notify(config: any): Promise<void> {
     await this.client.post("/api/ui/notify", config);
   }

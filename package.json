@@ -25,7 +25,7 @@
     "test:doc-chips": "npm run build && node --test test/doc-chips.test.mjs",
     "test:move": "npm run build && node --test test/move.test.mjs",
     "test:repeat-cfgs": "npm run build && node scripts/test-repeat-cfgs.mjs && node scripts/test-repeat-cfg-parents.mjs",
-    "test:moments": "npm run build && node --test test/tags.test.mjs && node scripts/test-set-task-moment.mjs",
+    "test:moments": "npm run build && node --test test/tags.test.mjs && node scripts/test-set-task-moment.mjs && node scripts/test-set-task-day-anchor.mjs",
     "gateway": "node dist/gateway.js"
   },
   "keywords": [
