@@ -7,7 +7,7 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
     "list_tags",
     {
       description:
-        "Lists all tags in Super Productivity. Returns count and array of tag objects. Each tag shows isHighlight (true when its tasks are colored and kept by the fork's Priorities only filter, false otherwise) and isHiddenFromMenu (true when the tag is left out of the sidebar's Tags list, false otherwise) and isMoment (true when the tag is one of the fork's day moments, false otherwise).",
+        "Lists all tags in Super Productivity. Returns count and array of tag objects. Each tag shows isHighlight (true when its tasks are colored and kept by the fork's Priorities only filter, false otherwise) and isHiddenFromMenu (true when the tag is left out of the sidebar's Tags list, false otherwise) and isMoment (true when the tag is one of the fork's day moments, false otherwise) and isWorkingDaysOnly (true when the tag's tasks stay out of Today, the Planner and the Schedule on weekends and Argentine holidays, false otherwise).",
       inputSchema: {},
     },
     async () => {
@@ -20,12 +20,13 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
               text: JSON.stringify(
                 {
                   count: tags.length,
-                  // isHighlight, isHiddenFromMenu and isMoment are absent on a tag that never had the switch; show them as false.
+                  // isHighlight, isHiddenFromMenu, isMoment and isWorkingDaysOnly are absent on a tag that never had the switch; show them as false.
                   tags: tags.map((tag) => ({
                     ...tag,
                     isHighlight: !!tag.isHighlight,
                     isHiddenFromMenu: !!tag.isHiddenFromMenu,
                     isMoment: !!tag.isMoment,
+                    isWorkingDaysOnly: !!tag.isWorkingDaysOnly,
                   })),
                 },
                 null,
@@ -65,6 +66,10 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
           .boolean()
           .optional()
           .describe("Fork: true to create the tag as a moment of the day (a task has at most one; the Moments place lists it, not the Tags list)"),
+        isWorkingDaysOnly: z
+          .boolean()
+          .optional()
+          .describe("Fork: true to keep this tag's tasks out of Today, the Planner and the Schedule on Saturdays, Sundays and Argentine national holidays (nothing is moved; they show again on the next working day), false to turn it off. Needs a build of the fork with the working-days-only feature."),
         workflowSteps: z
           .array(
             z.object({
@@ -116,7 +121,7 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
     "update_tag",
     {
       description:
-        "Updates an existing tag's title, color, icon, highlight switch (isHighlight), sidebar visibility (isHiddenFromMenu), moment mark (isMoment), step after a study session (workflowSteps) or task order (taskIds). To set a switch and confirm it took, use sp.py set_tag_highlight, sp.py set_tag_hidden or sp.py set_tag_moment, which read it back; to reorder Today, sp.py set_today_order.",
+        "Updates an existing tag's title, color, icon, highlight switch (isHighlight), sidebar visibility (isHiddenFromMenu), moment mark (isMoment), working-days switch (isWorkingDaysOnly), step after a study session (workflowSteps) or task order (taskIds). To set a switch and confirm it took, use sp.py set_tag_highlight, sp.py set_tag_hidden or sp.py set_tag_moment, which read it back; to reorder Today, sp.py set_today_order.",
       inputSchema: {
         tagId: z.string().describe("Tag ID to update"),
         title: z.string().optional().describe("New tag title"),
@@ -134,6 +139,10 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
           .boolean()
           .optional()
           .describe("Fork: true to make this tag a moment of the day, false to make it an ordinary tag again. The tag stays on its tasks."),
+        isWorkingDaysOnly: z
+          .boolean()
+          .optional()
+          .describe("Fork: true to keep this tag's tasks out of Today, the Planner and the Schedule on Saturdays, Sundays and Argentine national holidays (nothing is moved; they show again on the next working day), false to turn it off. Needs a build of the fork with the working-days-only feature."),
         workflowSteps: z
           .array(
             z.object({

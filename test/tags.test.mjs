@@ -73,6 +73,37 @@ describe('create_tag and update_tag', () => {
   });
 });
 
+describe('isWorkingDaysOnly on tags', () => {
+  it('list_tags shows it, false when the tag never had the switch', async () => {
+    replies.getTags = [
+      { id: 'a', title: 'BAISH', isWorkingDaysOnly: true },
+      { id: 'b', title: 'Plain' },
+    ];
+    const out = JSON.parse(text(await client.callTool({ name: 'list_tags', arguments: {} })));
+    assert.equal(out.tags[0].isWorkingDaysOnly, true);
+    assert.equal(out.tags[1].isWorkingDaysOnly, false);
+  });
+
+  it('create_tag and update_tag pass it through, true and false', async () => {
+    await client.callTool({ name: 'create_tag', arguments: { title: 'Work', isWorkingDaysOnly: true } });
+    await client.callTool({ name: 'update_tag', arguments: { tagId: 't1', isWorkingDaysOnly: true } });
+    await client.callTool({ name: 'update_tag', arguments: { tagId: 't1', isWorkingDaysOnly: false } });
+    assert.deepEqual(calls, [
+      ['createTag', { title: 'Work', isWorkingDaysOnly: true }],
+      ['updateTag', 't1', { isWorkingDaysOnly: true }],
+      ['updateTag', 't1', { isWorkingDaysOnly: false }],
+    ]);
+  });
+
+  it('refuses a value that is not true or false before calling the client', async () => {
+    const result = await client
+      .callTool({ name: 'update_tag', arguments: { tagId: 't1', isWorkingDaysOnly: 'yes' } })
+      .catch((e) => ({ isError: true, thrown: e }));
+    assert.ok(result.isError);
+    assert.deepEqual(calls, []);
+  });
+});
+
 describe('set_task_moment', () => {
   it('gives tasks a moment and returns what changed', async () => {
     replies.setTaskMoment = { success: true, changedTaskIds: ['x'] };
