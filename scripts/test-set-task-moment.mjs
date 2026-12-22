@@ -59,6 +59,7 @@ const seen = [];
 const cardCalls = [];
 const withApi = loadPlugin({
   ...base,
+  getTasks: async () => [{ id: 'b', momentCardId: 'fresh' }],
   momentCard: async (options) => {
     cardCalls.push(plain(options));
     if (options.action === 'remove') throw new Error('Card c1 holds tasks');
@@ -90,6 +91,9 @@ assert.deepEqual(await withApi.ask('tasks:setMoment', { taskIds: ['a'], momentId
 await withApi.ask('tasks:setMoment', { taskIds: ['b'], momentId: 'm1', cardId: 'c1' });
 await withApi.ask('tasks:setMoment', { taskIds: ['b'], momentId: 'm1', newCard: true });
 assert.deepEqual(seen.slice(-2), [[['b'], 'm1', { cardId: 'c1' }], [['b'], 'm1', { newCard: true }]]);
+// The answer names the card: the one given, or the new one read back from the task.
+assert.equal((await withApi.ask('tasks:setMoment', { taskIds: ['b'], momentId: 'm1', cardId: 'c1' })).cardId, 'c1');
+assert.equal((await withApi.ask('tasks:setMoment', { taskIds: ['b'], momentId: 'm1', newCard: true })).cardId, 'fresh');
 // What the app refuses of a card comes back as an error.
 assert.deepEqual(await withApi.ask('tasks:setMoment', { taskIds: [], momentId: 'm1', newCard: true }), { error: 'No tasks given' });
 

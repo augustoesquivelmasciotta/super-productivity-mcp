@@ -275,7 +275,7 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
                   success: true,
                   taskIds,
                   momentId,
-                  ...(cardId !== undefined ? { cardId } : {}),
+                  ...(answer?.cardId ?? cardId ? { cardId: answer?.cardId ?? cardId } : {}),
                   changedTaskIds: answer?.changedTaskIds ?? [],
                 },
                 null,

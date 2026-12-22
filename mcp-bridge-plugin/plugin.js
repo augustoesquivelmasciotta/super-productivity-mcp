@@ -280,9 +280,21 @@
           var options = {};
           if (data.cardId !== undefined) options.cardId = data.cardId;
           if (data.newCard !== undefined) options.newCard = data.newCard;
-          return api.setTaskMoment(data.taskIds, momentId, options);
+          return api.setTaskMoment(data.taskIds, momentId, options).then(function (changed) {
+            // The host returns the changed ids only; a new card's id is read back from the first task.
+            if (data.cardId !== undefined) return { changed: changed, cardId: data.cardId };
+            return api.getTasks().then(function (tasks) {
+              var first = tasks.filter(function (task) { return task.id === data.taskIds[0]; })[0];
+              return { changed: changed, cardId: first && first.momentCardId };
+            });
+          });
         })
-        .then(function (changedTaskIds) { callback({ success: true, changedTaskIds: changedTaskIds }); })
+        .then(function (result) {
+          if (Array.isArray(result)) return callback({ success: true, changedTaskIds: result });
+          var answer = { success: true, changedTaskIds: result.changed };
+          if (result.cardId) answer.cardId = result.cardId;
+          callback(answer);
+        })
         .catch(function (err) { callback({ error: err.message || String(err) }); });
     });
 
