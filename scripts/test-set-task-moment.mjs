@@ -46,8 +46,8 @@ const loadPlugin = (api) => {
 
 const base = { registerHook() {}, onUnload() {} };
 
-// Version 1.0.24: the manifest, the startup stamp (plugin-logic.js and the bundled plugin.js) agree.
-assert.equal(manifest.version, '1.0.24');
+// Version 1.0.25: the manifest, the startup stamp (plugin-logic.js and the bundled plugin.js) agree.
+assert.equal(manifest.version, '1.0.25');
 const stamp = (src) => /event:debug:startup", \{ version: "([\d.]+)"/.exec(src)?.[1];
 assert.equal(stamp(pluginSource), manifest.version, 'startup stamp in plugin-logic.js');
 assert.equal(stamp(bundled), manifest.version, 'startup stamp in plugin.js (run npm run plugin:zip)');
@@ -96,6 +96,10 @@ assert.equal((await withApi.ask('tasks:setMoment', { taskIds: ['b'], momentId: '
 assert.equal((await withApi.ask('tasks:setMoment', { taskIds: ['b'], momentId: 'm1', newCard: true })).cardId, 'fresh');
 // What the app refuses of a card comes back as an error.
 assert.deepEqual(await withApi.ask('tasks:setMoment', { taskIds: [], momentId: 'm1', newCard: true }), { error: 'No tasks given' });
+
+// A place (B3') reaches the app as it came, null included.
+await withApi.ask('tasks:setMoment', { taskIds: ['b'], momentId: 'm1', afterTaskId: null, parentTaskId: 'a' });
+assert.deepEqual(seen.at(-1), [['b'], 'm1', { afterTaskId: null, parentTaskId: 'a' }]);
 
 // moments:card hands the request to PluginAPI.momentCard as it came and answers the new card's id for place.
 assert.deepEqual(await withApi.ask('moments:card', { action: 'place', momentId: 'm1', day: '2026-12-21', sectionId: 's1' }), {

@@ -212,13 +212,18 @@ class SocketSuperProductivityClient {
     async setTaskMoment(
       taskIds: string[],
       momentId: string | null,
-      options?: { cardId?: string; newCard?: boolean },
+      options?: {
+        cardId?: string;
+        newCard?: boolean;
+        afterTaskId?: string | null;
+        parentTaskId?: string | null;
+      },
     ): Promise<{ changedTaskIds: string[]; cardId?: string }> {
       return this.emitWithAck("tasks:setMoment", { taskIds, momentId, ...(options ?? {}) });
     }
 
     async momentCard(options: {
-      action: "place" | "fold" | "unfold" | "remove";
+      action: "place" | "move" | "fold" | "unfold" | "remove";
       momentId: string;
       day: string;
       cardId?: string;

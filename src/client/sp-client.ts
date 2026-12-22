@@ -5,15 +5,19 @@ export interface SPClientConfig {
   apiKey?: string;
 }
 
-/** The card part of set_task_moment (SP fork day-view-meta-category B2). */
+/** The card part of set_task_moment (SP fork day-view-meta-category B2; the place is B3'). */
 export interface SpSetTaskMomentOptions {
   cardId?: string;
   newCard?: boolean;
+  /** The row of the card they go after; null = first, absent = last. */
+  afterTaskId?: string | null;
+  /** The row of the card they go under (drawn only); null = the card's own level. */
+  parentTaskId?: string | null;
 }
 
 /** What moment_card takes (SP fork day-view-meta-category B2). */
 export interface SpMomentCardOptions {
-  action: "place" | "fold" | "unfold" | "remove";
+  action: "place" | "move" | "fold" | "unfold" | "remove";
   momentId: string;
   /** YYYY-MM-DD */
   day: string;

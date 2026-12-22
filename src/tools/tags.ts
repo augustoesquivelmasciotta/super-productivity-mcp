@@ -236,7 +236,7 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
     "set_task_moment",
     {
       description:
-        "Fork: gives tasks a moment of the day, replaces it, or removes it, as the app's Moment menu does, in ONE change. momentId is the id of a tag marked isMoment (see list_tags); null removes the tasks' moment. A task keeps its other tags; a task already in that moment is left alone. Optionally also puts them in a card of that moment: cardId is a card of the moment on the tasks' day (\"default\" is always valid), newCard true puts them together in a new card (its id is not returned here: read momentCardId with list_tasks). cardId and newCard cannot be used together, and neither with a null momentId; the tasks must all be on one day. Returns the ids that changed (changedTaskIds). Refused, with nothing changed: an empty list, an unknown task, an id that is not a moment, a card the moment does not have on that day, tasks on different days with a card. Needs the bridge plugin 1.0.21 and a build of the fork with the day-view-meta-category-b2 feature (PluginAPI.setTaskMoment with options). To set it and confirm it took, use sp.py set_task_moment, which reads the tasks back.",
+        "Fork: gives tasks a moment of the day, replaces it, or removes it, as the app's Moment menu does, in ONE change. momentId is the id of a tag marked isMoment (see list_tags); null removes the tasks' moment. A task keeps its other tags; a task already in that moment is left alone. Optionally also puts them in a card of that moment: cardId is a card of the moment on the tasks' day (\"default\" is always valid), newCard true puts them together in a new card (its id is not returned here: read momentCardId with list_tasks). cardId and newCard cannot be used together, and neither with a null momentId; the tasks must all be on one day. Returns the ids that changed (changedTaskIds). With afterTaskId or parentTaskId the tasks also take a place in the block, as a drop in the app does: afterTaskId is the row they go after (null = first, absent = last), parentTaskId the row they are drawn under (null = the block's own level; it only changes how the day is drawn, not the task's real parent). What is under a moved task goes with it. Refused, with nothing changed: an empty list, an unknown task, an id that is not a moment, a card the moment does not have on that day, tasks on different days with a card, and for a place a row that is in no block, in another block or on another day, a real relative, a task drawn inside its parent's row, or a loop (the error names each task and why). The place needs the bridge plugin 1.0.25 and a build of the fork with day-view-meta-category-b3. Needs the bridge plugin 1.0.21 and a build of the fork with the day-view-meta-category-b2 feature (PluginAPI.setTaskMoment with options). To set it and confirm it took, use sp.py set_task_moment, which reads the tasks back.",
       inputSchema: {
         taskIds: z.array(z.string().min(1)).min(1).describe("The tasks to change (full ids)"),
         momentId: z
@@ -253,13 +253,27 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
           .boolean()
           .optional()
           .describe("true to put the tasks together in a new card of that moment. Not with cardId, not with a null momentId."),
+        afterTaskId: z
+          .string()
+          .min(1)
+          .nullable()
+          .optional()
+          .describe("The row of the card they go right after; null = first. Not with a null momentId."),
+        parentTaskId: z
+          .string()
+          .min(1)
+          .nullable()
+          .optional()
+          .describe("The row of the card they are drawn under; null = the card's own level. Not with a null momentId."),
       },
     },
-    async ({ taskIds, momentId, cardId, newCard }) => {
+    async ({ taskIds, momentId, cardId, newCard, afterTaskId, parentTaskId }) => {
       try {
         const options = {
           ...(cardId !== undefined ? { cardId } : {}),
           ...(newCard !== undefined ? { newCard } : {}),
+          ...(afterTaskId !== undefined ? { afterTaskId } : {}),
+          ...(parentTaskId !== undefined ? { parentTaskId } : {}),
         };
         const answer = await client.setTaskMoment(
           taskIds,
@@ -302,14 +316,14 @@ export function setupTagTools(server: McpServer, client: SuperProductivityClient
     "moment_card",
     {
       description:
-        "Fork: places, folds, unfolds or removes a card of a moment on a day, as the app's card menus do, in ONE change each. action \"place\" puts an empty card of the moment at the top of the unfiled rows (or of the divider sectionId, a section of Today), or right after the task afterTaskId, and returns its cardId. \"fold\", \"unfold\" and \"remove\" take the card's cardId (\"default\" is a card too, for fold and unfold); remove is refused for a card that holds tasks. day is YYYY-MM-DD. Refused, with nothing changed: an id that is not a moment, a bad day, a missing or unknown cardId, an unknown section or afterTaskId. Needs the bridge plugin 1.0.21 and a build of the fork with the day-view-meta-category-b2 feature (PluginAPI.momentCard). To do it and confirm it took, use sp.py moment_card.",
+        "Fork: places, moves, folds, unfolds or removes a card of a moment on a day, as the app's card menus do, in ONE change each. action \"place\" puts an empty card of the moment at the top of the unfiled rows (or of the divider sectionId, a section of Today), or right after the task afterTaskId, and returns its cardId. \"move\" (bridge plugin 1.0.25, day-view-meta-category-b3) takes the cardId and puts that card, with its tasks, right after afterTaskId (absent: at the top) of the divider sectionId (absent: that task's divider, or the unfiled rows). \"fold\", \"unfold\" and \"remove\" take the card's cardId (\"default\" is a card too, for fold and unfold); remove is refused for a card that holds tasks. day is YYYY-MM-DD. Refused, with nothing changed: an id that is not a moment, a bad day, a missing or unknown cardId, an unknown section or afterTaskId. Needs the bridge plugin 1.0.21 and a build of the fork with the day-view-meta-category-b2 feature (PluginAPI.momentCard). To do it and confirm it took, use sp.py moment_card.",
       inputSchema: {
-        action: z.enum(["place", "fold", "unfold", "remove"]).describe("What to do with the card"),
+        action: z.enum(["place", "move", "fold", "unfold", "remove"]).describe("What to do with the card"),
         momentId: z.string().min(1).describe("The moment (full id of a tag with isMoment true)"),
         day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("The day, YYYY-MM-DD"),
-        cardId: z.string().min(1).optional().describe("The card, for fold, unfold and remove (not for place)"),
-        sectionId: z.string().min(1).optional().describe("place only: the Today divider (section id) the card goes in"),
-        afterTaskId: z.string().min(1).optional().describe("place only: the task the card goes right after"),
+        cardId: z.string().min(1).optional().describe("The card, for move, fold, unfold and remove (not for place)"),
+        sectionId: z.string().min(1).optional().describe("place and move: the Today divider (section id) the card goes in"),
+        afterTaskId: z.string().min(1).optional().describe("place and move: the task the card goes right after"),
       },
     },
     async ({ action, momentId, day, cardId, sectionId, afterTaskId }) => {
