@@ -259,6 +259,38 @@
         .catch(function (err) { callback({ error: err.message || String(err) }); });
     });
 
+    // The day calls of the fork (day-view-meta-category B5). Same guard as tasks:setMoment: a host
+    // without the method answers at once instead of timing out.
+    function callFork(name, callback, run) {
+      if (typeof api[name] !== "function") {
+        callback({ error: "This build of Super Productivity Fork has no PluginAPI." + name + "; install a newer build." });
+        return;
+      }
+      Promise.resolve()
+        .then(run)
+        .then(callback)
+        .catch(function (err) { callback({ error: err.message || String(err) }); });
+    }
+
+    socket.on("days:get", function (data, callback) {
+      callFork("getDay", callback, function () { return api.getDay(data.day); });
+    });
+
+    socket.on("days:setOrder", function (data, callback) {
+      callFork("setDayOrder", callback, function () {
+        return api.setDayOrder(data.day, data.taskIds, data.options);
+      });
+    });
+
+    socket.on("tasks:setMomentParent", function (data, callback) {
+      callFork("setTaskMomentParent", callback, function () {
+        return api.setTaskMomentParent(data.taskIds, data.parentTaskId).then(function (changed) {
+          // The same answer as REST's POST /tasks/moment-parent.
+          return { success: true, taskIds: data.taskIds, parentTaskId: data.parentTaskId, changedTaskIds: changed };
+        });
+      });
+    });
+
     socket.on("tasks:setMoment", function (data, callback) {
       // Same guard as tags:delete: a host with no PluginAPI.setTaskMoment answers at once instead of timing out.
       if (typeof api.setTaskMoment !== "function") {

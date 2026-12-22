@@ -23,6 +23,29 @@ export interface SpMomentCardOptions {
 }
 
 /** A section as the SP fork's plugin API returns it (getSections). */
+/** A day as the app draws it; passed through as the app answers it. */
+export type SpDayRead = Record<string, unknown>;
+
+export interface SpDayOrderOptions {
+  sectionId?: string | null;
+  afterTaskId?: string | null;
+  momentId?: string;
+  cardId?: string;
+}
+
+export interface SpDayOrderResult {
+  day: string;
+  sectionId: string | null;
+  taskIds: string[];
+}
+
+export interface SpMomentParentResult {
+  success: boolean;
+  taskIds: string[];
+  parentTaskId: string | null;
+  changedTaskIds: string[];
+}
+
 export interface SpSection {
   id: string;
   contextId: string;
@@ -201,6 +224,24 @@ export class SuperProductivityClient {
 
   async momentCard(options: SpMomentCardOptions): Promise<{ cardId?: string }> {
     const response = await this.client.post("/api/moment-cards", options);
+    return response.data;
+  }
+
+  async getDay(day: string): Promise<SpDayRead> {
+    const response = await this.client.get(`/api/days/${encodeURIComponent(day)}`);
+    return response.data;
+  }
+
+  async setDayOrder(day: string, taskIds: string[], options?: SpDayOrderOptions): Promise<SpDayOrderResult> {
+    const response = await this.client.put(`/api/days/${encodeURIComponent(day)}/order`, {
+      taskIds,
+      ...(options ?? {}),
+    });
+    return response.data;
+  }
+
+  async setTaskMomentParent(taskIds: string[], parentTaskId: string | null): Promise<SpMomentParentResult> {
+    const response = await this.client.post("/api/tasks/moment-parent", { taskIds, parentTaskId });
     return response.data;
   }
 

@@ -38,6 +38,7 @@ import { setupWorkingDayTools } from "./tools/working-day.js";
 import { setupWorkGoalTools } from "./tools/work-goals.js";
 import { setupDocChipTools } from "./tools/doc-chips.js";
 import { setupMoveTools } from "./tools/move.js";
+import { setupDayTools } from "./tools/days.js";
 import type {
   MoveToSectionOptions,
   SpCalendarInfo,
@@ -215,6 +216,25 @@ class SocketSuperProductivityClient {
       options?: { cardId?: string; newCard?: boolean },
     ): Promise<{ changedTaskIds: string[]; cardId?: string }> {
       return this.emitWithAck("tasks:setMoment", { taskIds, momentId, ...(options ?? {}) });
+    }
+
+    async getDay(day: string): Promise<Record<string, unknown>> {
+      return this.emitWithAck("days:get", { day });
+    }
+
+    async setDayOrder(
+      day: string,
+      taskIds: string[],
+      options?: { sectionId?: string | null; afterTaskId?: string | null; momentId?: string; cardId?: string },
+    ): Promise<{ day: string; sectionId: string | null; taskIds: string[] }> {
+      return this.emitWithAck("days:setOrder", { day, taskIds, options });
+    }
+
+    async setTaskMomentParent(
+      taskIds: string[],
+      parentTaskId: string | null,
+    ): Promise<{ success: boolean; taskIds: string[]; parentTaskId: string | null; changedTaskIds: string[] }> {
+      return this.emitWithAck("tasks:setMomentParent", { taskIds, parentTaskId });
     }
 
     async momentCard(options: {
@@ -586,6 +606,7 @@ program
         setupSmartActions(server, spClient);
         setupUITools(server, spClient);
         setupTagTools(server, spClient);
+        setupDayTools(server, spClient);
         setupCounterTools(server, spClient);
         setupDataTools(server, spClient);
         setupMiscTools(server, spClient);
