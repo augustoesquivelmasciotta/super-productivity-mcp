@@ -50,7 +50,7 @@
       );
       // Heartbeat: emit version stamp on connect. Server logs this so we can
       // always tell which plugin code is actually running. Cheap; do not remove.
-      socket.emit("event:debug:startup", { version: "1.0.24", socketId: socket.id });
+      socket.emit("event:debug:startup", { version: "1.0.25", socketId: socket.id });
     });
 
     socket.on("disconnect", function (reason, details) {
@@ -308,10 +308,11 @@
         .then(function () {
           var momentId = data.momentId === undefined ? null : data.momentId;
           // Without a card the call is B1's, with two arguments (an older host takes no third).
-          if (data.cardId === undefined && data.newCard === undefined) return api.setTaskMoment(data.taskIds, momentId);
           var options = {};
-          if (data.cardId !== undefined) options.cardId = data.cardId;
-          if (data.newCard !== undefined) options.newCard = data.newCard;
+          ["cardId", "newCard", "afterTaskId", "parentTaskId"].forEach(function (key) {
+            if (data[key] !== undefined) options[key] = data[key];
+          });
+          if (!Object.keys(options).length) return api.setTaskMoment(data.taskIds, momentId);
           return api.setTaskMoment(data.taskIds, momentId, options).then(function (changed) {
             // The host returns the changed ids only; a new card's id is read back from the first task.
             if (data.cardId !== undefined) return { changed: changed, cardId: data.cardId };
