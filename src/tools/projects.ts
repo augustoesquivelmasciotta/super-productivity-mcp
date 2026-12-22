@@ -7,7 +7,7 @@ export function setupProjectTools(server: McpServer, client: SuperProductivityCl
     "list_projects",
     {
       description:
-        "Lists Super Productivity projects. Filters are applied client-side on the project list returned by the plugin.",
+        "Lists Super Productivity projects. Each shows isWorkingDaysOnly (true when its tasks stay out of Today, the Planner and the Schedule on weekends and Argentine holidays, false otherwise). Filters are applied client-side on the project list returned by the plugin.",
       inputSchema: {
         includeArchived: z.boolean().optional().default(false).describe("Include archived projects in the list"),
         folderId: z.string().optional().describe("Only projects with this folderId"),
@@ -39,7 +39,11 @@ export function setupProjectTools(server: McpServer, client: SuperProductivityCl
               text: JSON.stringify(
                 {
                   count: filtered.length,
-                  projects: filtered,
+                  // isWorkingDaysOnly is absent on a project that never had the switch; show it as false.
+                  projects: filtered.map((p: Record<string, unknown>) => ({
+                    ...p,
+                    isWorkingDaysOnly: !!p.isWorkingDaysOnly,
+                  })),
                 },
                 null,
                 2
@@ -73,6 +77,7 @@ export function setupProjectTools(server: McpServer, client: SuperProductivityCl
         icon: z.string().nullable().optional().describe("Project icon identifier"),
         isEnableBacklog: z.boolean().optional().describe("Enable backlog feature"),
         isHiddenFromMenu: z.boolean().optional().describe("Hide project from sidebar menu"),
+        isWorkingDaysOnly: z.boolean().optional().describe("Fork: true to keep this project's tasks out of Today, the Planner and the Schedule on Saturdays, Sundays and Argentine national holidays (nothing is moved; they show again on the next working day), false to turn it off. Needs a build of the fork with the working-days-only feature."),
       },
     },
     async (params) => {
@@ -107,7 +112,7 @@ export function setupProjectTools(server: McpServer, client: SuperProductivityCl
   server.registerTool(
     "update_project",
     {
-      description: "Updates an existing project (title, theme, archive state, folder, icon, backlog, visibility).",
+      description: "Updates an existing project (title, theme, archive state, folder, icon, backlog, visibility, working-days switch isWorkingDaysOnly).",
       inputSchema: {
         projectId: z.string().describe("Project ID to update"),
         title: z.string().optional(),
@@ -117,6 +122,7 @@ export function setupProjectTools(server: McpServer, client: SuperProductivityCl
         icon: z.string().nullable().optional().describe("Project icon identifier"),
         isEnableBacklog: z.boolean().optional().describe("Enable backlog feature"),
         isHiddenFromMenu: z.boolean().optional().describe("Hide project from sidebar menu"),
+        isWorkingDaysOnly: z.boolean().optional().describe("Fork: true to keep this project's tasks out of Today, the Planner and the Schedule on Saturdays, Sundays and Argentine national holidays (nothing is moved; they show again on the next working day), false to turn it off. Needs a build of the fork with the working-days-only feature."),
         taskIds: z.array(z.string()).optional().describe("Ordered IDs of tasks in the project's main list (today/active area). Pass to reorder or to move tasks between taskIds and backlogTaskIds."),
         backlogTaskIds: z.array(z.string()).optional().describe("Ordered IDs of tasks in the project's backlog list. Requires isEnableBacklog=true to be visible."),
       },

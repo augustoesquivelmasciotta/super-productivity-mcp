@@ -34,6 +34,7 @@ import { setupCalendarTools } from "./tools/calendars.js";
 import { setupSettingTools } from "./tools/settings.js";
 import { setupSectionTools } from "./tools/sections.js";
 import { setupFolderTools } from "./tools/folders.js";
+import { setupWorkingDayTools } from "./tools/working-day.js";
 import { setupDocChipTools } from "./tools/doc-chips.js";
 import { setupMoveTools } from "./tools/move.js";
 import type {
@@ -224,6 +225,10 @@ class SocketSuperProductivityClient {
       afterTaskId?: string | null;
     }): Promise<{ cardId?: string }> {
       return this.emitWithAck("moments:card", options);
+    }
+
+    async setTaskDayAnchor(taskIds: string[], anchorId: string | null): Promise<{ changedTaskIds: string[] }> {
+      return this.emitWithAck("tasks:setDayAnchor", { taskIds, anchorId });
     }
 
     async getCounters(): Promise<any[]> {
@@ -596,6 +601,7 @@ program
         setupFolderTools(server);
         setupDocChipTools(server);
         setupMoveTools(server);
+        setupWorkingDayTools(server);
 
         await server.connect(transport);
       } else {

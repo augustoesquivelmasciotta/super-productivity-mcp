@@ -17,6 +17,11 @@ const fakeClient = {
   updateTag: async (tagId, updates) => {
     calls.push(['updateTag', tagId, updates]);
   },
+  setTaskDayAnchor: async (taskIds, anchorId) => {
+    calls.push(['setTaskDayAnchor', taskIds, anchorId]);
+    if (replies.setTaskDayAnchorError) throw new Error(replies.setTaskDayAnchorError);
+    return replies.setTaskDayAnchor;
+  },
   setTaskMoment: async (taskIds, momentId, options) => {
     calls.push(options === undefined ? ['setTaskMoment', taskIds, momentId] : ['setTaskMoment', taskIds, momentId, options]);
     if (replies.setTaskMomentError) throw new Error(replies.setTaskMomentError);
@@ -33,7 +38,7 @@ const text = (result) => result.content[0].text;
 
 beforeEach(async () => {
   calls = [];
-  replies = { getTags: [], setTaskMoment: { success: true, changedTaskIds: [] }, momentCard: { success: true } };
+  replies = { getTags: [], setTaskMoment: { success: true, changedTaskIds: [] }, setTaskDayAnchor: { success: true, changedTaskIds: [] }, momentCard: { success: true } };
   const server = new McpServer({ name: 'test', version: '0.0.0' });
   setupTagTools(server, fakeClient);
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -70,6 +75,37 @@ describe('create_tag and update_tag', () => {
       ['updateTag', 't1', { isMoment: true }],
       ['updateTag', 't1', { isMoment: false }],
     ]);
+  });
+});
+
+describe('isWorkingDaysOnly on tags', () => {
+  it('list_tags shows it, false when the tag never had the switch', async () => {
+    replies.getTags = [
+      { id: 'a', title: 'BAISH', isWorkingDaysOnly: true },
+      { id: 'b', title: 'Plain' },
+    ];
+    const out = JSON.parse(text(await client.callTool({ name: 'list_tags', arguments: {} })));
+    assert.equal(out.tags[0].isWorkingDaysOnly, true);
+    assert.equal(out.tags[1].isWorkingDaysOnly, false);
+  });
+
+  it('create_tag and update_tag pass it through, true and false', async () => {
+    await client.callTool({ name: 'create_tag', arguments: { title: 'Work', isWorkingDaysOnly: true } });
+    await client.callTool({ name: 'update_tag', arguments: { tagId: 't1', isWorkingDaysOnly: true } });
+    await client.callTool({ name: 'update_tag', arguments: { tagId: 't1', isWorkingDaysOnly: false } });
+    assert.deepEqual(calls, [
+      ['createTag', { title: 'Work', isWorkingDaysOnly: true }],
+      ['updateTag', 't1', { isWorkingDaysOnly: true }],
+      ['updateTag', 't1', { isWorkingDaysOnly: false }],
+    ]);
+  });
+
+  it('refuses a value that is not true or false before calling the client', async () => {
+    const result = await client
+      .callTool({ name: 'update_tag', arguments: { tagId: 't1', isWorkingDaysOnly: 'yes' } })
+      .catch((e) => ({ isError: true, thrown: e }));
+    assert.ok(result.isError);
+    assert.deepEqual(calls, []);
   });
 });
 
@@ -174,5 +210,37 @@ describe('moment_card', () => {
     const result = await client.callTool({ name: 'moment_card', arguments: { action: 'remove', momentId: 'm1', day, cardId: 'c1' } });
     assert.equal(result.isError, true);
     assert.match(text(result), /holds tasks/);
+  });
+});
+
+describe('set_task_day_anchor', () => {
+  it('draws tasks under the anchor and returns what changed', async () => {
+    replies.setTaskDayAnchor = { success: true, changedTaskIds: ['x'] };
+    const result = await client.callTool({ name: 'set_task_day_anchor', arguments: { taskIds: ['x', 'y'], anchorId: 'a1' } });
+    assert.ok(!result.isError);
+    assert.deepEqual(calls, [['setTaskDayAnchor', ['x', 'y'], 'a1']]);
+    assert.deepEqual(JSON.parse(text(result)), { success: true, taskIds: ['x', 'y'], anchorId: 'a1', changedTaskIds: ['x'] });
+  });
+
+  it('takes null to remove the link', async () => {
+    const result = await client.callTool({ name: 'set_task_day_anchor', arguments: { taskIds: ['x'], anchorId: null } });
+    assert.ok(!result.isError);
+    assert.deepEqual(calls, [['setTaskDayAnchor', ['x'], null]]);
+    assert.equal(JSON.parse(text(result)).anchorId, null);
+  });
+
+  it('refuses an empty list or a missing anchorId before calling the client', async () => {
+    for (const args of [{ taskIds: [], anchorId: 'a1' }, { taskIds: ['x'] }]) {
+      const result = await client.callTool({ name: 'set_task_day_anchor', arguments: args }).catch((e) => ({ isError: true, thrown: e }));
+      assert.ok(result.isError);
+    }
+    assert.deepEqual(calls, []);
+  });
+
+  it('turns an error of the app into a tool error', async () => {
+    replies.setTaskDayAnchorError = 'This build of Super Productivity Fork has no PluginAPI.setTaskDayAnchor; install a newer build.';
+    const result = await client.callTool({ name: 'set_task_day_anchor', arguments: { taskIds: ['x'], anchorId: 'a1' } });
+    assert.equal(result.isError, true);
+    assert.match(text(result), /no PluginAPI\.setTaskDayAnchor/);
   });
 });

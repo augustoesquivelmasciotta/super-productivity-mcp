@@ -45,17 +45,37 @@ function route(method, url, body) {
     if (body.parentFolderId && !parent) return refuse(404, 'FOLDER_NOT_FOUND', 'Parent folder not found');
     const id = 'f-new';
     if (!ignoreWrites) {
-      (parent ? parent.node.children : tree).push({ type: 'folder', id, name: body.name, isExpanded: true, children: [] });
+      (parent ? parent.node.children : tree).push({
+        type: 'folder',
+        id,
+        name: body.name,
+        isExpanded: true,
+        isWorkingDaysOnly: body.isWorkingDaysOnly === true,
+        children: [],
+      });
     }
-    return reply(201, { id, name: body.name, parentFolderId: body.parentFolderId ?? null });
+    return reply(201, {
+      id,
+      name: body.name,
+      parentFolderId: body.parentFolderId ?? null,
+      isWorkingDaysOnly: body.isWorkingDaysOnly === true,
+    });
   }
 
   const rename = method === 'PATCH' && url.match(/^\/folders\/([^/]+)$/);
   if (rename) {
     const found = find(decodeURIComponent(rename[1]));
     if (!found) return refuse(404, 'FOLDER_NOT_FOUND', 'Folder not found');
-    if (!ignoreWrites) found.node.name = body.name;
-    return reply(200, { id: found.node.id, name: body.name, parentFolderId: found.parentId });
+    if (!ignoreWrites) {
+      if (body.name !== undefined) found.node.name = body.name;
+      if (body.isWorkingDaysOnly !== undefined) found.node.isWorkingDaysOnly = body.isWorkingDaysOnly;
+    }
+    return reply(200, {
+      id: found.node.id,
+      name: body.name ?? found.node.name,
+      parentFolderId: found.parentId,
+      isWorkingDaysOnly: !!(body.isWorkingDaysOnly ?? found.node.isWorkingDaysOnly),
+    });
   }
 
   const move = method === 'POST' && url.match(/^\/projects\/([^/]+)\/folder$/);
@@ -123,9 +143,47 @@ after(async () => {
 });
 
 describe('folder tools', () => {
-  it('registers four tools and no delete', async () => {
+  it('registers five tools and no delete', async () => {
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
-    assert.deepEqual(names, ['create_folder', 'list_folders', 'move_project_to_folder', 'rename_folder']);
+    assert.deepEqual(names, [
+      'create_folder',
+      'list_folders',
+      'move_project_to_folder',
+      'rename_folder',
+      'set_folder_working_days_only',
+    ]);
+  });
+
+  it('set_folder_working_days_only switches the folder on and reads it back', async () => {
+    const r = await call('set_folder_working_days_only', { folderId: 'f-work', isWorkingDaysOnly: true });
+    assert.equal(r.isError, false);
+    assert.equal(r.json.isWorkingDaysOnly, true);
+    assert.deepEqual(writes()[0].body, { isWorkingDaysOnly: true });
+    assert.equal(find('f-work').node.isWorkingDaysOnly, true);
+    const off = await call('set_folder_working_days_only', { folderId: 'f-work', isWorkingDaysOnly: false });
+    assert.equal(off.json.isWorkingDaysOnly, false);
+    assert.equal(find('f-work').node.name, 'Work');
+  });
+
+  it('set_folder_working_days_only fails when the tree does not show the change', async () => {
+    ignoreWrites = true;
+    const r = await call('set_folder_working_days_only', { folderId: 'f-work', isWorkingDaysOnly: true });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /Read-back failed/);
+  });
+
+  it('set_folder_working_days_only passes an unknown folder through as an error', async () => {
+    const r = await call('set_folder_working_days_only', { folderId: 'nope', isWorkingDaysOnly: true });
+    assert.equal(r.isError, true);
+    assert.match(r.text, /Folder not found/);
+  });
+
+  it('create_folder passes isWorkingDaysOnly and checks it took', async () => {
+    const r = await call('create_folder', { name: 'BAISH', isWorkingDaysOnly: true });
+    assert.equal(r.isError, false);
+    assert.equal(r.json.isWorkingDaysOnly, true);
+    assert.deepEqual(writes()[0].body, { name: 'BAISH', isWorkingDaysOnly: true });
+    assert.equal(find('f-new').node.isWorkingDaysOnly, true);
   });
 
   it('lists the tree, sending the trimmed token', async () => {
@@ -144,7 +202,13 @@ describe('folder tools', () => {
 
   it('creates a folder at the root and in a parent, reading it back', async () => {
     const root = await call('create_folder', { name: 'Home' });
-    assert.deepEqual(root.json, { success: true, id: 'f-new', name: 'Home', parentFolderId: null });
+    assert.deepEqual(root.json, {
+      success: true,
+      id: 'f-new',
+      name: 'Home',
+      parentFolderId: null,
+      isWorkingDaysOnly: false,
+    });
     assert.deepEqual(writes()[0].body, { name: 'Home' });
     assert.equal(hits.at(-1).method, 'GET');
 

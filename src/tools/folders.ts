@@ -10,6 +10,7 @@ interface FolderNode {
   id: string;
   name: string;
   isExpanded: boolean;
+  isWorkingDaysOnly?: boolean;
   children: TreeNode[];
 }
 
@@ -26,6 +27,7 @@ interface Folder {
   id: string;
   name: string;
   parentFolderId: string | null;
+  isWorkingDaysOnly?: boolean;
 }
 
 const VIA_REST = "Goes through the app's local REST API, so the app must be running.";
@@ -79,7 +81,7 @@ export function setupFolderTools(server: McpServer) {
     'list_folders',
     {
       description:
-        "Lists the sidebar's project tree: folders ({type: 'folder', id, name, isExpanded, children}) and projects " +
+        "Lists the sidebar's project tree: folders ({type: 'folder', id, name, isExpanded, isWorkingDaysOnly, children}) and projects " +
         "({type: 'project', id, title, isHiddenFromMenu}), in sidebar order. Archived projects and the Inbox are not " +
         `in it. ${VIA_REST}`,
       inputSchema: {},
@@ -97,8 +99,9 @@ export function setupFolderTools(server: McpServer) {
     'create_folder',
     {
       description:
-        'Creates a project folder at the end of the root, or at the end of parentFolderId. Returns its id, name and ' +
-        `parentFolderId. ${VIA_REST}`,
+        'Creates a project folder at the end of the root, or at the end of parentFolderId. With isWorkingDaysOnly: true ' +
+        `every project in it stays out of Today, the Planner and the Schedule on non-working days. Returns its id, name, ` +
+        `parentFolderId and isWorkingDaysOnly. ${VIA_REST}`,
       inputSchema: {
         name: folderName,
         parentFolderId: z
@@ -106,9 +109,13 @@ export function setupFolderTools(server: McpServer) {
           .min(1)
           .optional()
           .describe('Folder to create it in (full id, from list_folders). Omit for the root'),
+        isWorkingDaysOnly: z
+          .boolean()
+          .optional()
+          .describe('Fork: true to create the folder switched on "only on working days" (a build with the working-days-only feature)'),
       },
     },
-    async ({ name, parentFolderId }) => {
+    async ({ name, parentFolderId, isWorkingDaysOnly }) => {
       try {
         const folder = await restRequest<Folder>(
           'POST',
@@ -116,6 +123,7 @@ export function setupFolderTools(server: McpServer) {
           {
             name,
             ...(parentFolderId !== undefined && { parentFolderId }),
+            ...(isWorkingDaysOnly !== undefined && { isWorkingDaysOnly }),
           },
           BUILD_HINT,
         );
@@ -129,6 +137,9 @@ export function setupFolderTools(server: McpServer) {
             `Read-back failed: folder ${folder.id} is not in the tree as '${folder.name}' under ` +
               `${parentFolderId ?? 'the root'}.`,
           );
+        }
+        if (isWorkingDaysOnly === true && !(found.node as FolderNode).isWorkingDaysOnly) {
+          throw new Error(`Read-back failed: folder ${folder.id} is not switched on "only on working days".`);
         }
         return ok({ ...folder });
       } catch (error: unknown) {
@@ -157,6 +168,41 @@ export function setupFolderTools(server: McpServer) {
         const found = findNode(await readBack(), 'folder', folderId);
         if (!found || (found.node as FolderNode).name !== folder.name) {
           throw new Error(`Read-back failed: folder ${folderId} does not read back as '${folder.name}'.`);
+        }
+        return ok({ ...folder });
+      } catch (error: unknown) {
+        return fail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'set_folder_working_days_only',
+    {
+      description:
+        'Fork: switches "only on working days" on or off for a project folder. On, every project in it (at any depth) ' +
+        'stays out of Today, the Planner and the Schedule on Saturdays, Sundays and Argentine national holidays; nothing is ' +
+        'moved and the tasks show again on the next working day. The name and the contents of the folder do not change. ' +
+        'Needs a build of the fork with the working-days-only feature. Returns its id, name, parentFolderId and ' +
+        `isWorkingDaysOnly, read back from the tree. ${VIA_REST}`,
+      inputSchema: {
+        folderId: z.string().min(1).describe('The folder (full id, from list_folders)'),
+        isWorkingDaysOnly: z.boolean().describe('true to switch it on, false to switch it off'),
+      },
+    },
+    async ({ folderId, isWorkingDaysOnly }) => {
+      try {
+        const folder = await restRequest<Folder>(
+          'PATCH',
+          `/folders/${encodeURIComponent(folderId)}`,
+          { isWorkingDaysOnly },
+          BUILD_HINT,
+        );
+        const found = findNode(await readBack(), 'folder', folderId);
+        if (!found || !!(found.node as FolderNode).isWorkingDaysOnly !== isWorkingDaysOnly) {
+          throw new Error(
+            `Read-back failed: folder ${folderId} does not read back with isWorkingDaysOnly ${isWorkingDaysOnly}.`,
+          );
         }
         return ok({ ...folder });
       } catch (error: unknown) {
