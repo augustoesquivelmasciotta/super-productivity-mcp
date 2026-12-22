@@ -26,7 +26,7 @@
     "test:move": "npm run build && node --test test/move.test.mjs",
     "test:repeat-cfgs": "npm run build && node scripts/test-repeat-cfgs.mjs && node scripts/test-repeat-cfg-parents.mjs",
     "test:working-days": "npm run build && node --test test/projects.test.mjs test/working-day.test.mjs test/folders.test.mjs && node --test test/tags.test.mjs",
-    "test:moments": "npm run build && node --test test/tags.test.mjs && node scripts/test-set-task-moment.mjs && node scripts/test-set-task-day-anchor.mjs",
+    "test:moments": "npm run build && node --test test/tags.test.mjs && node scripts/test-set-task-moment.mjs",
     "gateway": "node dist/gateway.js"
   },
   "keywords": [

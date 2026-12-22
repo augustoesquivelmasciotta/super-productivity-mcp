@@ -46,8 +46,8 @@ const loadPlugin = (api) => {
 
 const base = { registerHook() {}, onUnload() {} };
 
-// Version 1.0.23: the manifest, the startup stamp (plugin-logic.js and the bundled plugin.js) agree.
-assert.equal(manifest.version, '1.0.23');
+// Version 1.0.24: the manifest, the startup stamp (plugin-logic.js and the bundled plugin.js) agree.
+assert.equal(manifest.version, '1.0.24');
 const stamp = (src) => /event:debug:startup", \{ version: "([\d.]+)"/.exec(src)?.[1];
 assert.equal(stamp(pluginSource), manifest.version, 'startup stamp in plugin-logic.js');
 assert.equal(stamp(bundled), manifest.version, 'startup stamp in plugin.js (run npm run plugin:zip)');
