@@ -41,8 +41,10 @@
 // When a task's dueDay AND dueWithTime both transition to null (from at least one
 // being set), the task is appended to the corresponding backlog file under
 // `## Inbox auto (de SP)` → `### Unscheduled (era today, sin tiempo)`, then deleted
-// from SP. Estructura tasks (daily routines that /dia recreates) are deleted
-// without mirror. Inbox/Resources tasks are ignored.
+// from SP. Estructura tasks were deleted without mirror on the assumption that
+// /dia recreates them; /dia has not run since 2026-06-23, so that exception lost
+// real tasks (see the header) and is why this listener is off. Inbox/Resources
+// tasks are ignored.
 //
 // Order of ops is verify-before-delete: write → re-read file and grep for the SP
 // id → only then delete from SP. If verification fails, the task stays in SP
@@ -349,7 +351,9 @@ export class UnscheduleMirror {
   }
 
   private async handleUnschedule(task: TaskLite): Promise<void> {
-    // Estructura: routines, /dia recreates them. Delete without mirror.
+    // Estructura: deleted without mirror on the old assumption that /dia recreates
+    // them. /dia has not run since 2026-06-23, so this lost real tasks (see the
+    // header); kept only for the rollback described there.
     if (task.projectId === ESTRUCTURA_PROJECT_ID) {
       tsLog(`Estructura task unscheduled, deleting without mirror: ${task.id} (${task.title})`);
       await this.spClient.deleteTask(task.id);
