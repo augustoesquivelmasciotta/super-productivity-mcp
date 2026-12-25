@@ -105,6 +105,13 @@ assert.deepEqual(calls.pop().cfg, {
   startDate: '2026-10-26',
 });
 
+// skipNonWorkingDays is passed through both ways, false included; a wrong type is refused.
+await run('create_task_repeat_cfg', { taskId: 't1', skipNonWorkingDays: true });
+assert.deepEqual(calls.pop().cfg, { skipNonWorkingDays: true });
+await run('update_task_repeat_cfg', { repeatCfgId: 'c1', skipNonWorkingDays: false });
+assert.deepEqual(calls.pop().changes, { skipNonWorkingDays: false });
+parseFails('create_task_repeat_cfg', { taskId: 't1', skipNonWorkingDays: 'yes' });
+
 // Keys the app keeps for itself never reach it.
 await run('create_task_repeat_cfg', { taskId: 't1', projectId: 'p2', subTaskTemplates: [] });
 assert.deepEqual(calls.pop().cfg, {});

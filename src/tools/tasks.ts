@@ -840,7 +840,7 @@ export function setupTaskTools(server: McpServer, client: SuperProductivityClien
     'get_task_repeat_cfgs',
     {
       description:
-        "Lists all recurring-task configurations (repeat cadence, day-of-week, default estimate, etc.) from SP app state, each as stored. A config placed under a parent carries parentTaskId and, when it follows a repeating parent's series, parentRepeatCfgId; the list then adds parentSeries { repeatCfgId, title, currentCopy: { id, title, isDone } | null } (the parent series and its newest live copy; this is what decides where the next copies go), and for a config linked to one plain task parentTask { id, title, repeatCfgId, isDone } | null (null when that task is no longer live). In series mode parentTaskId is only a hint of where the link was last set. Configs with no parent have neither key.",
+        "Lists all recurring-task configurations (repeat cadence, day-of-week, default estimate, etc.) from SP app state, each as stored. skipNonWorkingDays true (SP fork) means no copy on weekends, Argentine holidays or bridge days; absent means off. A config placed under a parent carries parentTaskId and, when it follows a repeating parent's series, parentRepeatCfgId; the list then adds parentSeries { repeatCfgId, title, currentCopy: { id, title, isDone } | null } (the parent series and its newest live copy; this is what decides where the next copies go), and for a config linked to one plain task parentTask { id, title, repeatCfgId, isDone } | null (null when that task is no longer live). In series mode parentTaskId is only a hint of where the link was last set. Configs with no parent have neither key.",
       inputSchema: {},
     },
     async () => {

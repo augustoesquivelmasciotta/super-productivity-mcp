@@ -103,6 +103,12 @@ export const repeatCfgFields = {
     .boolean()
     .optional()
     .describe('Skip missed occurrences (default: on only for an every-day schedule)'),
+  skipNonWorkingDays: z
+    .boolean()
+    .optional()
+    .describe(
+      'No copy on Saturdays, Sundays, Argentine national holidays or bridge days; skipped copies are not moved to another day. SP fork only, builds with the «Skip weekends and holidays» option (default: off)',
+    ),
 };
 
 const fieldNames = Object.keys(repeatCfgFields) as (keyof typeof repeatCfgFields)[];
