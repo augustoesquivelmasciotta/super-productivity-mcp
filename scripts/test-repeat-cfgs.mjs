@@ -112,6 +112,16 @@ await run('update_task_repeat_cfg', { repeatCfgId: 'c1', skipNonWorkingDays: fal
 assert.deepEqual(calls.pop().changes, { skipNonWorkingDays: false });
 parseFails('create_task_repeat_cfg', { taskId: 't1', skipNonWorkingDays: 'yes' });
 
+// projectId moves a config: update passes it through, with or without other fields, an empty one is
+// refused, and create still drops it (the config belongs to its task's project).
+await run('update_task_repeat_cfg', { repeatCfgId: 'c1', projectId: 'p2' });
+assert.deepEqual(calls.pop(), { op: 'update', repeatCfgId: 'c1', changes: { projectId: 'p2' } });
+await run('update_task_repeat_cfg', { repeatCfgId: 'c1', projectId: 'INBOX_PROJECT', skipOverdue: true });
+assert.deepEqual(calls.pop().changes, { projectId: 'INBOX_PROJECT', skipOverdue: true });
+parseFails('update_task_repeat_cfg', { repeatCfgId: 'c1', projectId: '' });
+parseFails('update_task_repeat_cfg', { repeatCfgId: 'c1', projectId: null });
+assert.equal('projectId' in tools.create_task_repeat_cfg.def.inputSchema, false);
+
 // Keys the app keeps for itself never reach it.
 await run('create_task_repeat_cfg', { taskId: 't1', projectId: 'p2', subTaskTemplates: [] });
 assert.deepEqual(calls.pop().cfg, {});

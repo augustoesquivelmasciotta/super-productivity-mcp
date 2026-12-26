@@ -189,9 +189,16 @@ export function setupRepeatCfgTools(server: McpServer, client: SuperProductivity
     'update_task_repeat_cfg',
     {
       description:
-        'Changes a repeat config; only the fields given change. Pause with isPaused=true, resume with isPaused=false. The open task moves when the schedule changes; title, notes, tags, estimate, start time and reminder apply to the tasks created from then on. Returns the stored config.',
+        'Changes a repeat config; only the fields given change. Pause with isPaused=true, resume with isPaused=false. The open task moves when the schedule changes; title, notes, tags, estimate, start time and reminder apply to the tasks created from then on. projectId moves the config to another project. Returns the stored config.',
       inputSchema: {
         repeatCfgId: z.string().describe('The repeat config (full id, from get_task_repeat_cfgs or a task repeatCfgId)'),
+        projectId: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            'Move the config to this project (full id; INBOX_PROJECT = Inbox), which must exist and not be archived. Tasks already created stay where they are. SP fork builds that accept it',
+          ),
         ...repeatCfgFields,
       },
     },
@@ -199,6 +206,8 @@ export function setupRepeatCfgTools(server: McpServer, client: SuperProductivity
       try {
         assertPluginCanWriteRepeatCfgs(client);
         const changes = pickFields(args);
+        // only update takes a project; on create the config belongs to its task's
+        if (args.projectId !== undefined) changes.projectId = args.projectId;
         if (Object.keys(changes).length === 0) {
           throw new Error('Nothing to change: give at least one field.');
         }
