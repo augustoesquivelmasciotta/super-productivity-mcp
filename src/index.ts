@@ -598,6 +598,7 @@ program
         socket.id,
         `transport=${transport}`,
         `remote=${remoteAddress}`,
+        `origin=${socket.handshake.headers.origin ?? "(none)"}`,
         `userAgent=${userAgent || "unknown"}`,
       );
       spClient.setSocket(socket);
