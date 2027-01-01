@@ -24,6 +24,11 @@ The server defaults to `PORT=3000` if the environment variable is not set. The p
 | `PORT`     | HTTP listen port                  | `3000`       | `3996` (matches plugin default) |
 | `MCP_HOST` | Address to bind (`127.0.0.1`, `0.0.0.0`, …) | `127.0.0.1` | `127.0.0.1` (loopback); `0.0.0.0` for Docker |
 | `NODE_ENV` | Typical value `production`        | —            | —            |
+| `SP_MCP_SESSION_IDLE_MS` | Close an MCP session after this long with no request and no stream open | `1800000` (30 min) | — |
+| `SP_MCP_MAX_SESSIONS` | Most sessions open at once; over it the one idle the longest is closed | `200` | — |
+| `SP_MCP_RESTART_AT_MB` | Exit 0 (for launchd or systemd to restart) when `heapUsed + external` passes this and no call is in flight; `0` turns it off | `400` | — |
+| `SP_MCP_ALLOWED_ORIGINS` | Origins allowed besides loopback `http(s)` and `file://`, comma-separated | — | — |
+| `SP_MCP_ALLOWED_HOSTS` | Host names allowed besides loopback ones, comma-separated | — | — |
 
 `MCP_DOCKER_COMPOSE_DIR` (optional, in `.env` at repo root) is **not** read by the Node server; it is only for `npm run docker:restart` / `scripts/restart-mcp-docker.sh` — see [Docker Compose (optional)](#docker-compose-optional) below.
 
@@ -63,6 +68,13 @@ You can always run `docker compose` manually from whichever directory holds your
 - **Health (plugin):** plugin HTTP server on **3838** inside Electron (Express routes under `/api/...`) — used when the MCP server talks to Super Productivity via HTTP instead of Socket.IO (advanced / alternate setups).
 
 The default integration path for this repo is: **MCP server ↔ Socket.IO ↔ plugin inside Super Productivity**.
+
+## Sessions, memory and who may connect
+
+- **Sessions.** Each MCP session holds its own server object (about 1 MB). A session is closed after 30 minutes with no request and no stream open, and when more than 200 are open the one idle the longest is closed; a session with a request open is never closed. A closed or unknown session id gets `404` with `Session not found` on POST, GET and DELETE, as the MCP spec says, so clients open a new session. Clients should still send `DELETE /mcp` when they finish.
+- **Self-restart.** Every 30 seconds, and whenever the last call in flight ends, the server reads `heapUsed + external`. Over `SP_MCP_RESTART_AT_MB` (400) with no MCP call in flight and no plugin call pending, and at least 5 minutes after it started, it answers new calls `503` (`Retry-After: 1`), closes every session and exits 0. It needs a supervisor that restarts it on a clean exit (launchd `KeepAlive` true, systemd `Restart=always`). The plugin reconnects by itself. It does not use rss: macOS compresses idle memory and rss leaves it out.
+- **`GET /stats`.** Plugin connection (`connected`, `socketId`, …), `pid`, `uptimeMs`, `sessions` (`open`, `max`, `idleTimeoutMs`, `busy`, `opened`, `closedByClient`, `expired`, `evicted`), `memory` (`usedMB` = heapUsed + external, the number the restart uses; `heapUsedMB`, `externalMB`, `heapTotalMB`, `rssMB`, `restartAtMB`), `callsInFlight` (MCP POST and DELETE requests being answered), `pluginCallsPending` and `draining`.
+- **Local clients only.** Every HTTP request and Socket.IO handshake needs a loopback `Host` (127.0.0.1, localhost, [::1]; stops DNS rebinding; skipped when `MCP_HOST` is not a loopback address) and, when it sends an `Origin`, a loopback `http(s)` origin or `file://` (the SP app window's origin, which the plugin sends). Anything else gets `403`. Requests without an Origin (curl, scripts, the gateway) pass. Before 2027-01-01 any web page could read `/stats`, open MCP sessions through DNS rebinding and connect to Socket.IO in the plugin's place.
 
 ## Socket.IO
 

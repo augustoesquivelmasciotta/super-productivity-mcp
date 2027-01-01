@@ -28,7 +28,8 @@
     "test:work-goals": "npm run build && node scripts/test-work-goals.mjs",
     "test:working-days": "npm run build && node --test test/projects.test.mjs test/working-day.test.mjs test/folders.test.mjs && node --test test/tags.test.mjs",
     "test:moments": "npm run build && node --test test/tags.test.mjs test/days.test.mjs && node scripts/test-set-task-moment.mjs && node scripts/test-day-handlers.mjs",
-    "gateway": "node dist/gateway.js"
+    "gateway": "node dist/gateway.js",
+    "test:sessions": "npm run build && node --test test/sessions.test.mjs"
   },
   "keywords": [
     "mcp",

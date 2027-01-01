@@ -39,6 +39,8 @@ import { setupWorkGoalTools } from "./tools/work-goals.js";
 import { setupDocChipTools } from "./tools/doc-chips.js";
 import { setupMoveTools } from "./tools/move.js";
 import { setupDayTools } from "./tools/days.js";
+import { SessionStore } from "./session-store.js";
+import { checkRequest, guardConfigFromEnv } from "./http-guard.js";
 import type {
   MoveToSectionOptions,
   SpCalendarInfo,
@@ -79,6 +81,12 @@ class SocketSuperProductivityClient {
     private lastStartup: any = null;
     private lastStartupAt: number | null = null;
     private lastHooks: any = null;
+    private pending = 0;
+
+    /** Calls sent to the plugin that have not been answered or timed out yet. */
+    get pendingCalls(): number {
+      return this.pending;
+    }
 
     setSocket(socket: Socket | null) {
       this.socket = socket;
@@ -114,8 +122,17 @@ class SocketSuperProductivityClient {
         );
       }
   
+      this.pending++;
+      let settled = false;
+      const settle = () => {
+        if (!settled) {
+          settled = true;
+          this.pending--;
+        }
+      };
       return new Promise((resolve, reject) => {
         const timeout = setTimeout(() => {
+          settle();
           reject(
             new Error(
               `Timeout waiting for plugin response for event ${event}`,
@@ -125,6 +142,7 @@ class SocketSuperProductivityClient {
   
         this.socket!.emit(event, data, (response: any) => {
           clearTimeout(timeout);
+          settle();
           if (response && response.error) {
             reject(new Error(response.error));
           } else {
@@ -446,14 +464,44 @@ program
   .action(() => {
     const port = parseInt(process.env.PORT || '3000', 10);
     const host = process.env.MCP_HOST?.trim() || '127.0.0.1';
+    const envInt = (name: string, fallback: number): number => {
+      const v = parseInt(process.env[name] ?? "", 10);
+      return Number.isFinite(v) && v >= 0 ? v : fallback;
+    };
+    // Sessions: closed after 30 minutes with no request and no stream open; at most 200 open.
+    const SESSION_IDLE_MS = envInt("SP_MCP_SESSION_IDLE_MS", 30 * 60 * 1000);
+    const MAX_SESSIONS = Math.max(1, envInt("SP_MCP_MAX_SESSIONS", 200));
+    const SWEEP_MS = Math.max(10, envInt("SP_MCP_SWEEP_MS", 60 * 1000));
+    // Self-restart: exit 0 (launchd's KeepAlive starts it again) once heapUsed + external passes this
+    // and nothing is in flight. Not rss: macOS compresses idle pages and rss leaves them out (the memory
+    // watch read 6 to 38 MB of rss while the process held about 1.9 GB). 0 turns it off.
+    const RESTART_AT_MB = envInt("SP_MCP_RESTART_AT_MB", 400);
+    const RESTART_CHECK_MS = Math.max(10, envInt("SP_MCP_RESTART_CHECK_MS", 30 * 1000));
+    const RESTART_MIN_UPTIME_MS = envInt("SP_MCP_RESTART_MIN_UPTIME_MS", 5 * 60 * 1000);
+
+    const guard = guardConfigFromEnv(process.env, host);
+    if (!guard.checkHost) {
+      tsLog(`Host header check off: listening on non-loopback ${host}. Origin check stays on.`);
+    }
+
     const app = express();
     const httpServer = createServer(app);
     const pingTimeout = parseInt(process.env.SOCKET_IO_PING_TIMEOUT_MS || "120000", 10);
     const pingInterval = parseInt(process.env.SOCKET_IO_PING_INTERVAL_MS || "25000", 10);
     const io = new SocketIOServer(httpServer, {
+      // No CORS headers for other sites: the plugin's WebSocket needs none, and allowRequest below
+      // refuses a foreign Host or Origin on every transport (a WebSocket is not bound by CORS).
       cors: {
-        origin: "*",
+        origin: (origin, cb) => cb(null, checkRequest({ origin, host: "127.0.0.1" }, guard).ok),
         methods: ["GET", "POST"],
+      },
+      allowRequest: (req, cb) => {
+        const v = checkRequest(req.headers, guard);
+        if (!v.ok) {
+          tsLog(`Refused Socket.IO handshake: ${v.reason} url=${req.url ?? "?"}`);
+          return cb("Forbidden", false);
+        }
+        cb(null, true);
       },
       pingTimeout,
       pingInterval,
@@ -464,20 +512,69 @@ program
       maxHttpBufferSize: parseInt(process.env.SOCKET_IO_MAX_BUFFER_BYTES || "67108864", 10),
     });
 
+    // Every HTTP route: local Host and no foreign Origin (see http-guard.ts).
+    app.use((req, res, next) => {
+      const v = checkRequest(req.headers, guard);
+      if (!v.ok) {
+        tsLog(`Refused HTTP ${req.method} ${req.path}: ${v.reason}`);
+        return res.status(403).json({ error: { message: "Forbidden: local clients only" } });
+      }
+      const origin = req.headers.origin;
+      if (origin) {
+        res.header("Access-Control-Allow-Origin", origin);
+        res.header("Vary", "Origin");
+        if (req.method === "OPTIONS") {
+          res.header("Access-Control-Allow-Methods", "GET, POST, DELETE");
+          res.header(
+            "Access-Control-Allow-Headers",
+            "content-type, accept, mcp-session-id, mcp-protocol-version, last-event-id",
+          );
+          res.header("Access-Control-Expose-Headers", "mcp-session-id");
+          return res.status(204).end();
+        }
+      }
+      next();
+    });
+
     app.use(express.json());
 
     const SERVER_STARTED_AT = Date.now();
-    // Lightweight, unauthenticated stats endpoint for the in-SP dashboard
-    // (plugin index.html polls it over HTTP). Bound to the same localhost host
-    // as the MCP endpoint; exposes only connection/heartbeat metadata.
+    const sessions = new SessionStore<StreamableHTTPServerTransport>({
+      idleMs: SESSION_IDLE_MS,
+      maxSessions: MAX_SESSIONS,
+      log: (m) => tsLog(m),
+    });
+    // MCP requests (POST and DELETE) being answered now. GET streams are not calls.
+    let callsInFlight = 0;
+    let draining = false;
+
+    const mb = (bytes: number) => Math.round((bytes / 1048576) * 10) / 10;
+    const memoryReading = () => {
+      const m = process.memoryUsage();
+      return {
+        usedMB: mb(m.heapUsed + m.external),
+        heapUsedMB: mb(m.heapUsed),
+        externalMB: mb(m.external),
+        heapTotalMB: mb(m.heapTotal),
+        rssMB: mb(m.rss),
+        restartAtMB: RESTART_AT_MB,
+      };
+    };
+
+    // Stats for the in-SP dashboard (plugin index.html polls it) and the memory watch.
     app.get("/stats", (_req, res) => {
-      res.header("Access-Control-Allow-Origin", "*");
       const status = spClient.getConnectionStatus();
       res.json({
         ...status,
         serverStartedAt: SERVER_STARTED_AT,
         uptimeMs: Date.now() - SERVER_STARTED_AT,
         port,
+        pid: process.pid,
+        sessions: sessions.stats(),
+        memory: memoryReading(),
+        callsInFlight,
+        pluginCallsPending: spClient.pendingCalls,
+        draining,
       });
     });
 
@@ -575,29 +672,56 @@ program
       });
     });
 
-    const transports: { [sessionId: string]: StreamableHTTPServerTransport } = {};
+    // Counts a request against its session (busy sessions are never closed) and, for POST and
+    // DELETE, as a call in flight, until its response closes.
+    const track = (res: express.Response, sessionId: string | undefined, isCall: boolean) => {
+      if (isCall) callsInFlight++;
+      if (sessionId) sessions.begin(sessionId);
+      res.on("close", () => {
+        if (isCall) callsInFlight--;
+        if (sessionId) sessions.end(sessionId);
+        if (isCall && callsInFlight === 0) maybeRestart();
+      });
+    };
+
+    const notFound = (res: express.Response) =>
+      // MCP spec: an unknown or expired session answers 404, so the client opens a new one.
+      res.status(404).json({
+        jsonrpc: "2.0",
+        error: { code: -32001, message: "Session not found" },
+        id: null,
+      });
 
     app.post("/mcp", async (req, res) => {
       const sessionId = req.headers["mcp-session-id"] as string | undefined;
       let transport: StreamableHTTPServerTransport;
 
-      if (sessionId && transports[sessionId]) {
-        transport = transports[sessionId];
-      } else if (!sessionId) {
+      if (draining) {
+        res.header("Retry-After", "1");
+        return res.status(503).json({ error: { message: "Restarting, retry in a second" } });
+      }
+
+      if (sessionId) {
+        const existing = sessions.get(sessionId);
+        if (!existing) return notFound(res);
+        transport = existing;
+        track(res, sessionId, true);
+      } else {
+        const clientName = oneLine(req.body?.params?.clientInfo?.name) || "unknown";
         transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: () => randomUUID(),
           onsessioninitialized: (sid) => {
-            transports[sid] = transport;
-            tsLog(`MCP session initialized: ${sid}`);
+            sessions.add(sid, transport, clientName);
+            tsLog(`MCP session initialized: ${sid} client=${clientName} open=${sessions.size}`);
           },
         });
 
         transport.onclose = () => {
-          if (transport.sessionId) {
+          if (transport.sessionId && sessions.has(transport.sessionId)) {
             tsLog(
               `MCP session closed: ${transport.sessionId} reason=DELETE /mcp (client ended Streamable HTTP session)`,
             );
-            delete transports[transport.sessionId];
+            sessions.onTransportClosed(transport.sessionId);
           }
         };
 
@@ -628,9 +752,13 @@ program
         setupWorkGoalTools(server);
 
         await server.connect(transport);
-      } else {
-        return res.status(400).json({
-          error: { message: "Bad Request: No valid session ID" },
+        // The session id exists only once initialize is handled; the store counts this request as
+        // open when it adds the session, and the close below ends it.
+        callsInFlight++;
+        res.on("close", () => {
+          callsInFlight--;
+          if (transport.sessionId) sessions.end(transport.sessionId);
+          if (callsInFlight === 0) maybeRestart();
         });
       }
 
@@ -642,15 +770,46 @@ program
       res: express.Response,
     ) => {
       const sessionId = req.headers["mcp-session-id"] as string | undefined;
-      if (!sessionId || !transports[sessionId]) {
-        return res.status(404).send("Session not found");
+      const transport = sessionId ? sessions.get(sessionId) : undefined;
+      if (!sessionId || !transport) {
+        return notFound(res);
       }
-      const transport = transports[sessionId];
+      track(res, sessionId, req.method !== "GET");
       await transport.handleRequest(req, res);
     };
 
     app.get("/mcp", handleSessionRequest);
     app.delete("/mcp", handleSessionRequest);
+
+    const sweepTimer = setInterval(() => {
+      const n = sessions.sweep();
+      if (n > 0) tsLog(`Closed ${n} idle MCP session(s); open=${sessions.size}`);
+    }, SWEEP_MS);
+    sweepTimer.unref();
+
+    // Exits 0 when memory is over the limit and no call is in flight; launchd starts it again.
+    function maybeRestart(): void {
+      if (draining || RESTART_AT_MB <= 0) return;
+      if (Date.now() - SERVER_STARTED_AT < RESTART_MIN_UPTIME_MS) return;
+      const mem = memoryReading();
+      if (mem.usedMB < RESTART_AT_MB) return;
+      if (callsInFlight > 0 || spClient.pendingCalls > 0) return;
+      draining = true;
+      tsLog(
+        `Self-restart: usedMB=${mem.usedMB} (heapUsed ${mem.heapUsedMB} + external ${mem.externalMB}) >= ${RESTART_AT_MB}, ` +
+          `rssMB=${mem.rssMB}, sessions=${sessions.size}, nothing in flight. Exiting 0 for launchd to restart.`,
+      );
+      clearInterval(sweepTimer);
+      clearInterval(restartTimer);
+      const exit = () => process.exit(0);
+      setTimeout(exit, 3000).unref();
+      void sessions
+        .closeAll()
+        .then(() => new Promise<void>((r) => io.close(() => r())))
+        .finally(exit);
+    }
+    const restartTimer = setInterval(maybeRestart, RESTART_CHECK_MS);
+    restartTimer.unref();
 
     httpServer.listen(port, host, () => {
       figlet.text('SUPER PRODUCTIVITY MCP', {
