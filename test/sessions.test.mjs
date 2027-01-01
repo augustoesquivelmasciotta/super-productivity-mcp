@@ -150,7 +150,7 @@ describe('http guard', () => {
 
   it('lets local clients in', () => {
     for (const h of [{ host: '127.0.0.1:3996' }, { host: 'localhost:3996' }, { host: '[::1]:3996' },
-      { host: '127.0.0.1:3996', origin: 'http://localhost:4200' }, { host: '127.0.0.1:3996', origin: 'file://' },
+      { host: '127.0.0.1:3996', origin: 'http://localhost:4200' },
       { host: '127.0.0.1:3996', origin: 'http://127.0.0.1:3996' }]) {
       assert.ok(checkRequest(h, cfg).ok, JSON.stringify(h));
     }
@@ -159,6 +159,7 @@ describe('http guard', () => {
   it('keeps foreign Host and Origin out', () => {
     for (const h of [{ host: 'evil.example:3996' }, {}, { host: '127.0.0.1.evil.example' },
       { host: '127.0.0.1:3996', origin: 'https://evil.example' }, { host: '127.0.0.1:3996', origin: 'null' },
+      { host: '127.0.0.1:3996', origin: 'file://' },
       { host: '127.0.0.1:3996', origin: 'http://localhost.evil.example' },
       { host: '127.0.0.1:3996', origin: 'http://127.0.0.1.nip.io' }]) {
       assert.equal(checkRequest(h, cfg).ok, false, JSON.stringify(h));
@@ -317,11 +318,11 @@ describe('server: local clients only', () => {
     assert.equal(badResult, 'refused');
     assert.equal((await stats(srv.base)).connected, false);
 
-    // Local clients: no Origin, a loopback origin, and the plugin's file:// origin.
+    // Local clients: no Origin (the plugin sends none: the SP app strips it) and a loopback origin.
     r = await fetch(srv.base + '/stats', { headers: { origin: 'http://localhost:4200' } });
     assert.equal(r.status, 200);
     assert.equal(r.headers.get('access-control-allow-origin'), 'http://localhost:4200');
-    for (const origin of [undefined, 'file://']) {
+    for (const origin of [undefined, 'http://127.0.0.1:4200']) {
       const ok = io(srv.base, { transports: ['websocket'], extraHeaders: origin ? { origin } : {}, reconnection: false });
       const res = await new Promise((resolve) => {
         ok.on('connect', () => resolve('connected'));

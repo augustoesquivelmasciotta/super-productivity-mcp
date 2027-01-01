@@ -9,14 +9,13 @@
 // - Host must be a loopback name (127.0.0.1, localhost, [::1], any port). This stops DNS rebinding.
 //   Skipped when the server listens on a non-loopback address (Docker, a VPS), where the Host is a real
 //   name; SP_MCP_ALLOWED_HOSTS adds names.
-// - Origin, when present, must be a loopback http(s) origin, or one in the allowed list: by default
-//   "file://", the origin the SP fork's plugin sends (its app window is loaded from a file:// URL;
-//   read from a live connection on 2027-01-01). SP_MCP_ALLOWED_ORIGINS adds origins.
-// A request with no Origin (curl, sp.py, the gateway, Node clients) passes the Origin rule.
+// - Origin, when present, must be a loopback http(s) origin or one in SP_MCP_ALLOWED_ORIGINS.
+// A request with no Origin passes the Origin rule: curl, sp.py, the gateway, Node clients, and the SP
+// fork's plugin and dashboard. The SP app removes Origin from every request its window sends
+// (electron/main-window.ts, onBeforeSendHeaders); the live plugin connection showed no Origin on
+// 2027-01-01. "file://" is not allowed: any local HTML file opened in a browser sends it.
 
 const LOOPBACK_NAMES = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
-
-export const DEFAULT_EXTRA_ORIGINS = ["file://"];
 
 export interface GuardConfig {
   /** Check the Host header (off when the server listens on a non-loopback address). */
@@ -40,7 +39,7 @@ export function guardConfigFromEnv(env: NodeJS.ProcessEnv, bindHost: string): Gu
   return {
     checkHost: isLoopbackBind(bindHost),
     extraHosts: splitList(env.SP_MCP_ALLOWED_HOSTS).map((h) => h.toLowerCase()),
-    extraOrigins: [...DEFAULT_EXTRA_ORIGINS, ...splitList(env.SP_MCP_ALLOWED_ORIGINS)],
+    extraOrigins: splitList(env.SP_MCP_ALLOWED_ORIGINS),
   };
 }
 
