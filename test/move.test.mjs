@@ -27,6 +27,12 @@ function route(method, url, body) {
     if (body.parentSectionId === 'same') return reply(200, { moved: false, section: { id: sectionId }, siblingIds: [sectionId] });
     return reply(200, { moved: true, section: { id: sectionId, parentSectionId: body.parentSectionId }, siblingIds: [sectionId] });
   }
+  const undo = method === 'POST' && url.match(/^\/tasks\/([^/]+)\/undo-move$/);
+  if (undo) {
+    const taskId = decodeURIComponent(undo[1]);
+    if (taskId === 'unmoved') return refuse(409, 'INVALID_STATE', 'There is no move of task unmoved to undo.');
+    return reply(200, { taskId, projectId: 'p1', parentId: null });
+  }
   const move = method === 'POST' && url.match(/^\/tasks\/([^/]+)\/move$/);
   if (!move) return refuse(404, 'NOT_FOUND', 'Route not found');
   const taskId = decodeURIComponent(move[1]);
@@ -86,7 +92,7 @@ after(async () => {
 describe('move_task_to_location', () => {
   it('registers the tool', async () => {
     const names = (await client.listTools()).tools.map((t) => t.name);
-    assert.deepEqual(names, ['move_task_to_location', 'move_section']);
+    assert.deepEqual(names, ['move_task_to_location', 'undo_task_move', 'move_section']);
   });
 
   it('moves to the top of a project: one POST with the project only', async () => {
@@ -158,6 +164,24 @@ describe('move_task_to_location', () => {
     const r = await call('move_task_to_location', { taskId: '', projectId: 'p2' });
     assert.equal(r.isError, true);
     assert.equal(hits.length, 0);
+  });
+});
+
+describe('undo_task_move', () => {
+  it('asks the app to take the move back and answers where the task is', async () => {
+    const r = await call('undo_task_move', { taskId: 'a/b' });
+    assert.deepEqual(r.json, { success: true, taskId: 'a/b', projectId: 'p1', parentId: null });
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].method, 'POST');
+    assert.equal(hits[0].url, '/tasks/a%2Fb/undo-move');
+  });
+
+  it("surfaces the app's refusal, and a build without the route", async () => {
+    const none = await call('undo_task_move', { taskId: 'unmoved' });
+    assert.equal(none.text, 'Error: The app answered HTTP 409: There is no move of task unmoved to undo.');
+    oldBuild = true;
+    const old = await call('undo_task_move', { taskId: 't1' });
+    assert.match(old.text, /undo_task_move needs a Super Productivity Fork build/);
   });
 });
 

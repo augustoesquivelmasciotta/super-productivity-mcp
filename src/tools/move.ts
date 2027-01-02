@@ -15,6 +15,12 @@ interface MoveAnswer {
   sectionId: string | null;
 }
 
+interface UndoMoveAnswer {
+  taskId: string;
+  projectId: string | null;
+  parentId: string | null;
+}
+
 interface MoveSectionAnswer {
   moved: boolean;
   section: object;
@@ -24,6 +30,8 @@ interface MoveSectionAnswer {
 const SECTION_BUILD_HINT = { unknownRoute: 'move_section needs a Super Productivity Fork build with the section-drag-nesting feature' };
 
 const BUILD_HINT = { unknownRoute: 'move_task_to_location needs a Super Productivity Fork build with the move-to-project-menu feature' };
+
+const UNDO_BUILD_HINT = { unknownRoute: 'undo_task_move needs a Super Productivity Fork build with the drag-nest-everywhere feature' };
 
 const ok = (payload: object) => ({
   content: [{ type: 'text' as const, text: JSON.stringify({ success: true, ...payload }, null, 2) }],
@@ -67,6 +75,34 @@ export function setupMoveTools(server: McpServer) {
           `/tasks/${encodeURIComponent(taskId)}/move`,
           { ...(projectId !== undefined && { projectId }), ...(sectionId !== undefined && { sectionId }), ...(parentTaskId !== undefined && { parentTaskId }) },
           BUILD_HINT,
+        );
+        return ok({ ...done });
+      } catch (error: unknown) {
+        return fail(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'undo_task_move',
+    {
+      description:
+        'Takes back the last nest or un-nest of a task (a task put under another, or taken out of one), made in the ' +
+        'app or by move_task_to_location, while the app stays open: the task goes back to its place, project, section, ' +
+        'tags and date. Refused, with nothing changed, when there is no such move, when it was already undone, or when ' +
+        'the tree changed since. Returns { taskId, projectId, parentId } read from the app afterwards. Goes through the ' +
+        "app's local REST API, so the app must be running.",
+      inputSchema: {
+        taskId: z.string().min(1).describe('The task that was moved (full id)'),
+      },
+    },
+    async ({ taskId }) => {
+      try {
+        const done = await restRequest<UndoMoveAnswer>(
+          'POST',
+          `/tasks/${encodeURIComponent(taskId)}/undo-move`,
+          {},
+          UNDO_BUILD_HINT,
         );
         return ok({ ...done });
       } catch (error: unknown) {
